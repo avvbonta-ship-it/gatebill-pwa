@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fattura · Gatebill</title>
+<style>
+  html,body { margin:0; background:#eef0f3; color:#5d6572; font:15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+  .wait { max-width:800px; margin:60px auto; padding:0 16px; text-align:center }
+  .err { color:#9b1c1c }
+</style>
+</head>
+<body>
+<div class="wait" id="w">Carico la fattura…</div>
+<script>
+// La copia di cortesia la disegna la funzione gatebill-pos (f/<token>), ma il dominio
+// *.supabase.co non serve HTML: questa pagina la prende come testo e la mostra qui.
+(async () => {
+  const FN_POS = "https://makvfibtygcgaboldnur.supabase.co/functions/v1/gatebill-pos";
+  const token = (location.hash || "").replace(/^#\/?/, "").trim();
+  const w = document.getElementById("w");
+  if (!/^[0-9a-f]{32}$/.test(token)) { w.textContent = "Link della fattura non valido."; w.className += " err"; return; }
+  try {
+    const r = await fetch(`${FN_POS}/f/${token}`, { cache: "no-store" });
+    const html = await r.text();
+    if (!r.ok) { w.textContent = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "Fattura non trovata."; w.className += " err"; return; }
+    document.open(); document.write(html); document.close();
+  } catch (e) {
+    w.textContent = "Non riesco a caricare la fattura: " + (e && e.message ? e.message : e); w.className += " err";
+  }
+})();
+</script>
+</body>
+</html>
