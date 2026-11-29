@@ -38,6 +38,7 @@ button:disabled{opacity:.5;cursor:default}
 .big{font-size:34px;font-weight:700;text-align:center;letter-spacing:-.02em;margin:2px 0 8px}
 .state{text-align:center;color:var(--muted);font-size:14px;min-height:22px}
 .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}.ok{background:var(--good-bg);color:var(--good)}.err{background:var(--bad-bg);color:var(--bad)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
 .lines{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border-radius:10px;padding:12px;margin-top:12px;white-space:pre-wrap}
 ul.log{list-style:none;padding:0;margin:14px 0 0;font-size:14px}ul.log li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}ul.log .m{color:var(--muted)}
 a{color:var(--accent)}
@@ -113,6 +114,9 @@ function viewCassa(note) {
     <label>Importo incassato (o da incassare)</label><input class="amt" id="amt" inputmode="decimal" placeholder="0,00" autofocus>
     <div class="row"><button class="primary" id="show">Mostra il QR al cliente</button></div>
     <p class="hint" style="margin-top:14px">Il cliente inquadra con l'app Gatebill. Tu incassi sul tuo POS come sempre; quando il pagamento è andato, tocchi «Emetti fattura».</p></div>
+    <div class="card" style="margin-top:14px"><h2 style="font-size:16px">L'adesivo tap-tap</h2>
+    <p class="hint">Ancora meno gesti: con l'adesivo accanto al POS il cliente paga, appoggia il telefono, e la fattura nasce da sola quando la sua banca conferma. Tu non tocchi nulla. Codice del negozio: <b class="mono">${esc(merchant?.code ?? "")}</b></p>
+    <div class="row"><a href="adesivo.html#${esc(merchant?.code ?? "")}" target="_blank" rel="noopener"><button>Stampa l'adesivo</button></a></div></div>
     ${log.length ? `<div class="card" style="margin-top:14px"><h2 style="font-size:16px">Oggi</h2><ul class="log">${log.map((l) => `<li><span>${esc(l.company)}</span><span class="m">${esc(l.number || "")} ${eur(l.amount)}</span></li>`).join("")}</ul></div>` : ""}`;
   $("#amt").onkeydown = (e) => { if (e.key === "Enter") $("#show").click(); };
   $("#show").onclick = async () => {

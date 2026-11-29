@@ -154,7 +154,7 @@ async function boot() {
 
 async function loadTenants() {
   await sb.rpc("claim_memberships");
-  const { data, error } = await sb.from("tenant_members").select("role, tenants(id, name, piva, pilot)").order("created_at");
+  const { data, error } = await sb.from("tenant_members").select("role, tenants(id, name, piva, pilot, kind)").order("created_at");
   if (error) throw error;
   tenants = (data ?? []).map((m) => ({ ...m.tenants, role: m.role }));
   const saved = store.get("gb.tenant");
@@ -176,7 +176,7 @@ function viewLogin(msg, next) {
     <label>Email</label><input type="email" id="email" autocomplete="username">
     <label>Password</label><input type="password" id="pw" autocomplete="current-password">
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Entra</button></div>
-    <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
+    <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>. Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
     <p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>
     <p class="hint" id="installHint" hidden>Sul telefono Gatebill si installa come app: <span id="installHow"></span></p></div>`;
   installHint();
@@ -192,34 +192,52 @@ function viewLogin(msg, next) {
 
 // ------------------------------------------------------------------ registrazione azienda (self-service)
 function pivaOk(p) { if (!/^\d{11}$/.test(p)) return false; let t = 0; for (let i = 0; i < 10; i++) { const n = +p[i]; if (i % 2 === 0) t += n; else { const d = n * 2; t += d > 9 ? d - 9 : d; } } return (10 - t % 10) % 10 === +p[10]; }
+function cfOk(c) { c = (c || "").toUpperCase().replace(/\s/g, ""); if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(c)) return false; const odd = { "0": 1, "1": 0, "2": 5, "3": 7, "4": 9, "5": 13, "6": 15, "7": 17, "8": 19, "9": 21, A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21, K: 2, L: 4, M: 18, N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14, U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23 }; let t = 0; for (let i = 0; i < 15; i++) { const ch = c[i]; t += i % 2 === 0 ? odd[ch] : (/\d/.test(ch) ? +ch : ch.charCodeAt(0) - 65); } return String.fromCharCode(65 + t % 26) === c[15]; }
+let signupKind = "company";
 function viewSignup(msg) {
   $("#nav").hidden = true;
-  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>Registra la tua azienda</h1>
-    <p class="hint">Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola.</p>
+  const person = signupKind === "person";
+  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : "Registra la tua azienda"}</h1>
+    <div class="row" style="gap:8px;margin:4px 0 10px"><button class="${person ? "" : "primary"}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button></div>
+    <p class="hint">${person ? "Gratis per sempre. Nei negozi con Gatebill, al posto dello scontrino hai la fattura col tuo codice fiscale: arriva nell'app, non si perde e non sbiadisce. Vale per garanzie, resi e spese da detrarre." : "Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola."}</p>
     ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
-    <label>Ragione sociale</label><input id="c_name" placeholder="Es. Rossi S.r.l.">
+    ${person ? `<div class="row" style="gap:10px"><div style="flex:1"><label>Nome</label><input id="c_first" autocomplete="given-name"></div><div style="flex:1"><label>Cognome</label><input id="c_last" autocomplete="family-name"></div></div>
+    <label>Codice fiscale</label><input id="c_cf" placeholder="16 caratteri" style="text-transform:uppercase" autocomplete="off">` : `<label>Ragione sociale</label><input id="c_name" placeholder="Es. Rossi S.r.l.">
     <div class="row" style="gap:10px"><div style="flex:1"><label>Partita IVA</label><input id="c_piva" inputmode="numeric" placeholder="11 cifre"></div><div style="flex:1"><label>Codice destinatario SdI</label><input id="c_sdi" placeholder="7 caratteri" style="text-transform:uppercase"></div></div>
-    <label>PEC (se non hai il codice SdI)</label><input id="c_pec" type="email" placeholder="azienda@pec.it">
+    <label>PEC (se non hai il codice SdI)</label><input id="c_pec" type="email" placeholder="azienda@pec.it">`}
     <div class="row" style="gap:10px"><div style="flex:2"><label>Indirizzo</label><input id="c_addr"></div><div style="flex:1"><label>CAP</label><input id="c_cap" inputmode="numeric"></div></div>
     <div class="row" style="gap:10px"><div style="flex:2"><label>Comune</label><input id="c_city"></div><div style="flex:1"><label>Prov.</label><input id="c_prov" maxlength="2" style="text-transform:uppercase"></div></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-    <label>Il tuo nome</label><input id="u_name" autocomplete="name">
-    <label>Email di lavoro</label><input id="u_email" type="email" autocomplete="username">
+    ${person ? "" : `<label>Il tuo nome</label><input id="u_name" autocomplete="name">`}
+    <label>${person ? "Email" : "Email di lavoro"}</label><input id="u_email" type="email" autocomplete="username">
     <label>Password (almeno 8 caratteri)</label><input id="u_pw" type="password" autocomplete="new-password">
     <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
-    <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo, in Europa.</p>
-    <div class="row" style="margin-top:12px"><button class="primary" id="go">Crea l'azienda</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
+    <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. ${person ? "I tuoi dati restano tuoi; Gatebill li tratta in Europa e non li vende a nessuno." : "L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo, in Europa."}</p>
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">${person ? "Crea il mio account" : "Crea l'azienda"}</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
+  main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
   $("#go").onclick = async () => {
-    const piva = $("#c_piva").value.replace(/\D/g, "");
-    if (!pivaOk(piva)) return viewSignup("Partita IVA non valida: controlla le 11 cifre");
     const email = $("#u_email").value.trim(), password = $("#u_pw").value;
-    const body = { company: { name: $("#c_name").value, piva, sdi_code: $("#c_sdi").value, pec: $("#c_pec").value, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value },
-      user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
+    let company;
+    if (person) {
+      const cf = $("#c_cf").value.toUpperCase().replace(/\s/g, "");
+      if (!cfOk(cf)) return viewSignup("Codice fiscale non valido: controlla i 16 caratteri");
+      company = { kind: "person", first_name: $("#c_first").value, last_name: $("#c_last").value, cf, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
+    } else {
+      const piva = $("#c_piva").value.replace(/\D/g, "");
+      if (!pivaOk(piva)) return viewSignup("Partita IVA non valida: controlla le 11 cifre");
+      company = { name: $("#c_name").value, piva, sdi_code: $("#c_sdi").value, pec: $("#c_pec").value, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
+    }
+    const body = { company, user: { email, password, display_name: person ? `${company.first_name} ${company.last_name}` : $("#u_name").value }, website: $("#u_web").value };
     $("#go").disabled = true; $("#go").textContent = "Un attimo…";
     const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
-    if (r.error) { const keep = { ...body }; viewSignup(r.error); for (const [k, v] of [["c_name", keep.company.name], ["c_piva", piva], ["c_sdi", keep.company.sdi_code], ["c_pec", keep.company.pec], ["c_addr", keep.company.address], ["c_cap", keep.company.cap], ["c_city", keep.company.city], ["c_prov", keep.company.province], ["u_name", keep.user.display_name], ["u_email", email]]) $("#" + k).value = v ?? ""; return; }
+    if (r.error) {
+      viewSignup(r.error);
+      const fields = person ? [["c_first", company.first_name], ["c_last", company.last_name], ["c_cf", company.cf]] : [["c_name", company.name], ["c_piva", company.piva], ["c_sdi", company.sdi_code], ["c_pec", company.pec], ["u_name", body.user.display_name]];
+      for (const [k, v] of [...fields, ["c_addr", company.address], ["c_cap", company.cap], ["c_city", company.city], ["c_prov", company.province], ["u_email", email]]) { const el = $("#" + k); if (el) el.value = v ?? ""; }
+      return;
+    }
     const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return viewLogin("Azienda creata: entra con email e password");
+    if (error) return viewLogin(person ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
     tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
   };
 }
@@ -567,6 +585,44 @@ async function viewClaim(token) {
   setTimeout(tick, 2000);
 }
 
+// ------------------------------------------------------------------ adesivo tap-tap (#/m/<codice>): «ho pagato qui adesso»
+// Il cliente ha pagato col POS del negozio e ha toccato l'adesivo. Dice a chi va la fattura; l'importo
+// lo porta la banca (autorizzazione della carta) e la fattura nasce da sola, anche minuti dopo.
+async function viewTap(code) {
+  main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><p class="lead">Un attimo…</p></div>`;
+  const m = await api("m/" + code, {}, { quiet: true, fn: FN_POS, method: "GET" });
+  if (m.error) { main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><div class="msg err">${esc(m.error)}</div></div>`; return; }
+  const who = tenant.kind === "person" ? "a te" : `a <b>${esc(tenant.name)}</b>`;
+  main.innerHTML = `<div class="card login"><h1>${esc(m.merchant.name)}</h1>
+    <p class="lead">${m.merchant.city ? esc(m.merchant.city) + ". " : ""}Hai appena pagato qui? La fattura va ${who}.</p>
+    ${tenants.length > 1 ? `<label>Intestata a</label><select id="tapTenant">${tenants.map((t) => `<option value="${t.id}" ${t.id === tenant.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
+    <label>Importo pagato (facoltativo: aiuta a trovare il pagamento)</label><input id="tapAmt" inputmode="decimal" placeholder="es. 12,30">
+    <div class="row" style="margin-top:12px"><button class="primary" id="tapGo">Sì, fattura ${tenant.kind === "person" ? "a me" : "alla mia azienda"}</button></div>
+    <p class="hint">${m.merchant.active ? "Nessun altro gesto: appena la banca conferma il pagamento, la fattura nasce e la trovi nel mese." : "Questo esercente è in attesa di attivazione: il tocco resta registrato e la fattura parte all'attivazione."}</p></div>`;
+  $("#tapGo").onclick = async () => {
+    $("#tapGo").disabled = true; $("#tapGo").textContent = "Un attimo…";
+    const tid = $("#tapTenant") ? $("#tapTenant").value : tenant.id;
+    const r = await api("tap", { code, tenant_id: tid, amount: $("#tapAmt").value }, { quiet: true, fn: FN_POS });
+    if (r.error) { viewTap(code); setTimeout(() => main.querySelector(".card")?.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(r.error)}</div>`), 50); return; }
+    const issued = r.status === "issued" && r.invoice;
+    main.innerHTML = `<div class="card login"><h1>${issued ? "Fatto" : "Registrato"}</h1>
+      <p class="lead">${issued
+        ? `${esc(m.merchant.name)} ha emesso la fattura <b>${esc(r.invoice.number)}</b> di <b>${eur(r.amount, "EUR")}</b> intestata a <b>${esc(r.company)}</b>.`
+        : `Appena la banca conferma il pagamento da ${esc(m.merchant.name)}, la fattura intestata a <b>${esc(r.company)}</b> nasce da sola${r.amount ? ` (${eur(r.amount, "EUR")})` : ""}. Di solito pochi minuti; la trovi nel mese, abbinata alla spesa.`}</p>
+      ${r.reason && !issued && r.status === "matched" ? `<div class="msg err">${esc(r.reason)}</div>` : ""}
+      <div class="row" style="margin-top:12px">${issued && r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a> ` : ""}<a href="#/tocchi"><button>I miei tocchi</button></a> <a href="#/mese"><button>Vai al mese</button></a></div></div>`;
+  };
+}
+async function viewTaps() {
+  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1><p class="hint">Carico…</p></div>`;
+  const r = await api(`taps?tenant_id=${tenant.id}`, {}, { quiet: true, fn: FN_POS, method: "GET" });
+  const rows = (r.taps ?? []).map((t) => {
+    const st = { waiting: "In attesa della banca", matched: "Pagamento trovato", issued: "Fattura emessa", expired: "Scaduto senza pagamento", cancelled: "Annullato" }[t.status] ?? t.status;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(t.pos_merchants?.name ?? "")}</b><br><span class="hint">${new Date(t.tapped_at).toLocaleString("it-IT")} · ${st}${t.note ? " · " + esc(t.note) : ""}</span></span><span style="text-align:right">${t.issued_invoices ? `${esc(t.issued_invoices.number)}<br>${eur(t.issued_invoices.gross_amount, "EUR")}${t.invoice_url ? `<br><a href="${esc(t.invoice_url)}" target="_blank" rel="noopener">apri</a>` : ""}` : t.amount_hint ? eur(t.amount_hint, "EUR") : ""}</span></li>`;
+  }).join("");
+  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1>${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Nessun tocco ancora. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo.</p>`}<div class="row" style="margin-top:12px"><a href="#/mese"><button>Vai al mese</button></a></div></div>`;
+}
+
 // ------------------------------------------------------------------ documento
 // Ogni riga del Mese si apre sul suo documento: la fattura elettronica leggibile
 // (dall'XML), lo scontrino caricato (file firmato), la fattura nata al tap (copia di
@@ -601,14 +657,17 @@ async function route() {
   const m = /^#\/carica\/([0-9a-f]{32})$/.exec(h);
   if (m) return viewUpload(m[1]);
   const claim = /^#\/t\/([0-9a-f]{32})$/.exec(h);
-  if (h.startsWith("#/registrati")) return viewSignup();
+  const tapCode = /^#\/m\/([A-Za-z0-9]{4,10})$/.exec(h);
+  if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : "company"; return viewSignup(); }
   if (h.startsWith("#/esercente")) return viewMerchantSignup();
-  if (!session) { $("#nav").hidden = true; return viewLogin(claim ? "Accedi per intestare la fattura alla tua azienda" : undefined, claim ? h : undefined); }
+  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
     if (!tenant) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore.</div>`; return; }
   }
   if (claim) return viewClaim(claim[1]);
+  if (tapCode) return viewTap(tapCode[1].toUpperCase());
+  if (h.startsWith("#/tocchi")) return viewTaps();
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", h.startsWith(a.getAttribute("href"))));
   if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
   if (h.startsWith("#/operazioni")) return viewOps();

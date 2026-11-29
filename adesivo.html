@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adesivo Gatebill</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg">
+<!--
+  L'ADESIVO TAP-TAP del negozio: adesivo.html#<codice>.
+  Stampa in A6 (o due per A5): QR + spazio per il tag NFC, entrambi con lo stesso link app.gatebill.it/#/m/<codice>.
+  Il cliente paga col POS di sempre, poi appoggia il telefono (NFC) o inquadra (QR): la fattura nasce da sola.
+-->
+<style>
+:root{--ink:#0a0c11;--muted:#5f6b7a;--line:#e3e7ec;--bg:#f3f4f6}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.bar button{font:inherit;font-weight:600;color:#fff;background:var(--ink);border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+.sticker{width:105mm;height:148mm;background:#fff;border-radius:6mm;margin:0 auto;padding:9mm 8mm;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.12);position:relative;overflow:hidden}
+.sticker::before{content:"";position:absolute;inset:0 0 auto 0;height:5mm;background:linear-gradient(90deg,#5b8cff,#38e2d2)}
+.brand{display:flex;align-items:center;gap:6px;margin-top:3mm;font-weight:700;font-size:13pt;letter-spacing:-.01em}
+.brand img{width:9mm;height:9mm;border-radius:2.2mm}
+h1{font-size:15pt;line-height:1.15;margin:5mm 0 2mm;letter-spacing:-.01em}
+.steps{font-size:9.5pt;color:var(--muted);margin:0 0 4mm;line-height:1.35}
+.steps b{color:var(--ink)}
+.qr{width:46mm;height:46mm;border:1px solid var(--line);border-radius:3mm;overflow:hidden;background:#fff}
+.qr svg{display:block;width:100%;height:100%}
+.nfc{margin-top:4mm;width:30mm;height:30mm;border:2px dashed #9aa5b1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8pt;color:var(--muted);line-height:1.2;padding:3mm}
+.shop{margin-top:auto;font-size:9pt;color:var(--muted)}
+.shop b{display:block;color:var(--ink);font-size:10.5pt}
+.code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.12em}
+.howto{max-width:105mm;margin:22px auto 0;font-size:14px;color:var(--muted)}
+.howto h2{font-size:15px;color:var(--ink);margin:0 0 6px}
+.howto ol{padding-left:18px;margin:6px 0}
+.howto code{background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+@media print{@page{size:A6;margin:0}html,body{background:#fff}.wrap{padding:0;max-width:none}.bar,.howto{display:none}.sticker{box-shadow:none;border-radius:0;margin:0}}
+</style></head>
+<body><div class="wrap">
+<div class="bar"><span id="title">Adesivo del negozio</span><button onclick="window.print()">Stampa (A6)</button></div>
+<div class="sticker" id="sticker">
+  <div class="brand"><img src="icon.svg" alt="">Gatebill</div>
+  <h1>Paga come sempre.<br>Poi appoggia qui il telefono.</h1>
+  <p class="steps"><b>1.</b> Paghi col POS, come al solito. <b>2.</b> Appoggi il telefono sul cerchio o inquadri il QR. <b>3.</b> La fattura nasce da sola, intestata a te o alla tua azienda. Niente da compilare, niente da chiedere.</p>
+  <div class="qr" id="qr"></div>
+  <div class="nfc">appoggia<br>qui il<br>telefono</div>
+  <div class="shop"><b id="shop">—</b>Fattura al pagamento · codice <span class="code" id="code">—</span></div>
+</div>
+<div class="howto">
+  <h2>Per il negoziante</h2>
+  <ol>
+    <li><b>Stampa</b> questa pagina (A6, carta adesiva o carta normale in una bustina) e mettila accanto al POS, dove il cliente appoggia la carta.</li>
+    <li><b>Tag NFC</b> (facoltativo, 30 centesimi): un tag NTAG213 incollato dietro il cerchio. Per scriverlo: app gratuita «NFC Tools» (iPhone o Android) → Scrivi → Aggiungi record → URL → incolla <code id="url">—</code> → Scrivi, avvicinando il tag. Da quel momento basta appoggiare il telefono.</li>
+    <li>Il cliente paga sul tuo POS come sempre. Tocca l'adesivo, conferma, e la fattura nasce quando la sua banca conferma il pagamento: tu non fai nulla. La trovi nella Cassa web fra le vendite del giorno.</li>
+  </ol>
+</div>
+</div>
+<script src="tap.js"></script>
+<script>
+(async () => {
+  const code = (location.hash || "").replace(/^#\/?/, "").toUpperCase();
+  const API = "https://makvfibtygcgaboldnur.supabase.co/functions/v1/gatebill-pos";
+  const url = `https://app.gatebill.it/#/m/${code}`;
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  if (!/^[A-Z0-9]{4,10}$/.test(code)) { document.getElementById("title").textContent = "Manca il codice del negozio (adesivo.html#CODICE)"; return; }
+  document.getElementById("qr").innerHTML = Gatebill.qrSvg(url, 300);
+  document.getElementById("code").textContent = code;
+  document.getElementById("url").textContent = url;
+  try {
+    const r = await fetch(`${API}/m/${code}`).then((x) => x.json());
+    if (r.merchant) { document.getElementById("shop").textContent = r.merchant.name + (r.merchant.city ? " · " + r.merchant.city : ""); document.getElementById("title").textContent = "Adesivo di " + r.merchant.name; document.title = "Adesivo Gatebill · " + r.merchant.name; }
+    else document.getElementById("shop").textContent = r.error || "Negozio non trovato";
+  } catch { document.getElementById("shop").textContent = "Negozio"; }
+})();
+</script>
+</body></html>
