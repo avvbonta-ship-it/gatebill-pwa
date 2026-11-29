@@ -540,10 +540,15 @@ async function viewClaim(token) {
     main.innerHTML = `<div class="card login"><h1>Fattura al banco</h1><div class="msg err">${esc(r.error)}</div><p class="hint">Se il codice è scaduto, chiedi al banco di ripetere l'operazione: il QR vale venti minuti.</p></div>`;
     return;
   }
+  // Online (checkout di un negozio web) la sessione nasce PRIMA del pagamento: qui si dice solo
+  // a chi va la fattura; nasce quando il negozio incassa. Al banco il terminale emette subito.
+  const online = !!r.online;
+  const back = online && r.return_url ? `<a href="${esc(r.return_url)}"><button class="primary">Torna al negozio e paga</button></a> ` : "";
   main.innerHTML = `<div class="card login"><h1>Fatto</h1>
-    <p class="lead">${esc(r.merchant ?? "L'esercente")}${r.city ? `, ${esc(r.city)}` : ""} emette la fattura di <b>${eur(r.amount, r.currency)}</b> intestata a <b>${esc(r.company)}</b>.</p>
-    <p class="hint" id="claimState">Il terminale sta emettendo la fattura…</p>
-    <div class="row" style="margin-top:12px" id="claimActions"><a href="#/mese"><button>Vai al mese</button></a></div></div>`;
+    <p class="lead">${esc(r.merchant ?? "L'esercente")}${r.city ? `, ${esc(r.city)}` : ""} ${online ? "emetterà" : "emette"} la fattura di <b>${eur(r.amount, r.currency)}</b> intestata a <b>${esc(r.company)}</b>${online && r.order_ref ? ` (ordine ${esc(r.order_ref)})` : ""}.</p>
+    <p class="hint" id="claimState">${online ? "La fattura nasce quando il pagamento va a buon fine: la troverai nel mese, abbinata alla spesa. Niente da compilare." : "Il terminale sta emettendo la fattura…"}</p>
+    <div class="row" style="margin-top:12px" id="claimActions">${back}<a href="#/mese"><button>Vai al mese</button></a></div></div>`;
+  if (online) return;
   // Il telefono aspetta che il terminale emetta: appena c'è, il link alla copia di cortesia.
   const started = Date.now();
   const tick = async () => {

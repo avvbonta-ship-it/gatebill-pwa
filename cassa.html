@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cassa Gatebill</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg">
+<!--
+  CASSA WEB: il «tap» nel negozio fisico, senza app sul POS.
+  Il negoziante apre questa pagina sul suo telefono o sul PC di cassa. Scrive l'importo, mostra il QR,
+  il cliente lo inquadra con l'app Gatebill e dice a quale azienda va la fattura; il negoziante incassa
+  come sempre (sul suo POS, qualunque sia) e tocca «Emetti fattura»: la fattura nasce al pagamento.
+  Stessa macchina del Tap online e del Nexi SmartPOS; la chiave del negozio resta su questo dispositivo.
+-->
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--accent:#1f5f8b;--good:#1f7a5c;--good-bg:#e3f3ec;--bad:#b4232c;--bad-bg:#fbe4e6;--on-ink:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--bad:#f08a90;--bad-bg:#3a2226;--on-ink:#111519;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:460px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+header .who{display:flex;align-items:center;gap:10px;min-width:0}
+header img{width:34px;height:34px;border-radius:9px}
+header h1{font-size:17px;margin:0;line-height:1.2}
+header .sub{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+h2{font-size:20px;margin:0 0 6px}
+p{margin:6px 0}.hint{color:var(--muted);font-size:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--card);color:var(--ink);font:inherit}
+input.amt{font-size:40px;font-weight:700;letter-spacing:-.02em;text-align:center;padding:14px}
+button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:13px 16px;font:inherit;font-weight:600;cursor:pointer;width:100%}
+button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+button.ghost{border-color:transparent;color:var(--muted);font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;margin-top:12px}.row>*{flex:1}
+.qr{margin:16px auto 6px;width:min(300px,78vw);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.qr svg{display:block;width:100%;height:auto}
+.big{font-size:34px;font-weight:700;text-align:center;letter-spacing:-.02em;margin:2px 0 8px}
+.state{text-align:center;color:var(--muted);font-size:14px;min-height:22px}
+.msg{border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}.ok{background:var(--good-bg);color:var(--good)}.err{background:var(--bad-bg);color:var(--bad)}
+.lines{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border-radius:10px;padding:12px;margin-top:12px;white-space:pre-wrap}
+ul.log{list-style:none;padding:0;margin:14px 0 0;font-size:14px}ul.log li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}ul.log .m{color:var(--muted)}
+a{color:var(--accent)}
+.foot{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
+</style></head>
+<body><main>
+<header><div class="who"><img src="icon.svg" alt=""><div><h1>Cassa Gatebill</h1><div class="sub" id="who">Fattura al pagamento, con qualunque POS</div></div></div><button class="ghost" id="exit" style="width:auto;display:none">Esci</button></header>
+<div id="view"></div>
+<p class="foot">La chiave del negozio resta su questo dispositivo. <a href="https://gatebill.it/mandato.html" target="_blank" rel="noopener">Mandato</a> · <a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+</main>
+<script src="tap.js"></script>
+<script>
+(() => {
+const API = "https://makvfibtygcgaboldnur.supabase.co/functions/v1/gatebill-pos";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = (n, c = "EUR") => new Intl.NumberFormat("it-IT", { style: "currency", currency: c }).format(Number(n) || 0);
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+let key = store.get("gb_cassa_key"), merchant = null, timer = null;
+const log = JSON.parse(store.get("gb_cassa_log") || "[]");
+const view = $("#view");
+
+async function api(path, body, method = body ? "POST" : "GET", k = key) {
+  const r = await fetch(`${API}/${path}`, { method, headers: { "content-type": "application/json", ...(k ? { "x-gatebill-pos": k } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return r.json().catch(() => ({ error: "Risposta non valida" }));
+}
+function remember(entry) { log.unshift(entry); log.splice(20); store.set("gb_cassa_log", JSON.stringify(log)); }
+
+// ------------------------------------------------------------------ accesso: chiave esistente o registrazione
+function viewLogin(msg) {
+  $("#exit").style.display = "none"; $("#who").textContent = "Fattura al pagamento, con qualunque POS";
+  view.innerHTML = `<div class="card"><h2>La tua cassa</h2>
+    <p class="hint">Incassi come sempre, sul tuo POS. Qui scrivi l'importo e mostri un QR: il cliente lo inquadra con Gatebill e la fattura elettronica nasce al pagamento, intestata giusta, senza chiedere dati a nessuno.</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>Hai già la chiave del negozio (gbp_…)?</label><input id="k" autocomplete="off" spellcheck="false" placeholder="gbp_…">
+    <div class="row"><button class="primary" id="go">Entra</button></div>
+    <p class="hint" style="margin-top:16px">Prima volta? <a href="#" id="reg">Registra il negozio</a>: due minuti, serve la partita IVA.</p></div>`;
+  $("#go").onclick = async () => { const k = $("#k").value.trim(); if (!/^gbp_[0-9a-f]{48}$/.test(k)) return viewLogin("La chiave non ha la forma giusta (gbp_ e 48 caratteri)."); const r = await api("merchant", null, "GET", k); if (r.error) return viewLogin(r.error); key = k; store.set("gb_cassa_key", k); merchant = r.merchant; viewCassa(); };
+  $("#reg").onclick = (e) => { e.preventDefault(); viewRegister(); };
+}
+function viewRegister(msg) {
+  view.innerHTML = `<div class="card"><h2>Registra il negozio</h2>
+    <p class="hint">Gatebill emette le fatture per tuo conto, su mandato, e le trasmette a SdI. Tu non cambi niente: né POS, né gestionale.</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>Partita IVA</label><input id="piva" inputmode="numeric" placeholder="11 cifre">
+    <label>Denominazione</label><input id="name" placeholder="Es. Bar Centrale di Mario Rossi">
+    <label>Indirizzo</label><input id="address" placeholder="Via e numero">
+    <div class="row" style="margin-top:0"><div><label>CAP</label><input id="cap" inputmode="numeric"></div><div><label>Comune</label><input id="city"></div><div style="flex:.5"><label>Prov.</label><input id="province" maxlength="2"></div></div>
+    <label>Email (per le comunicazioni sulle fatture)</label><input id="email" type="email">
+    <label>Regime</label><select id="regime"><option value="RF01">Ordinario (IVA)</option><option value="RF19">Forfettario (senza IVA)</option></select>
+    <label>IVA abituale delle tue vendite</label><select id="vat"><option value="22">22%</option><option value="10">10% (bar, ristoranti, hotel)</option><option value="4">4%</option></select>
+    <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;color:var(--ink);font-size:14px"><input type="checkbox" id="accept" style="width:auto;margin-top:3px"> <span>Accetto il <a href="https://gatebill.it/mandato.html" target="_blank" rel="noopener">mandato</a>: Gatebill emette e trasmette le fatture per mio conto per gli incassi che confermo da questa cassa.</span></label>
+    <div class="row"><button class="ghost" id="back">Indietro</button><button class="primary" id="send">Registra</button></div></div>`;
+  $("#back").onclick = () => viewLogin();
+  $("#send").onclick = async () => {
+    const b = { piva: $("#piva").value, name: $("#name").value, address: $("#address").value, cap: $("#cap").value, city: $("#city").value, province: $("#province").value, email: $("#email").value,
+      regime_fiscale: $("#regime").value, vat_rate_default: Number($("#vat").value), accept: $("#accept").checked, platform: "web", label: "Cassa web", accepted_by: $("#email").value };
+    $("#send").disabled = true;
+    const r = await api("register", b, "POST", null);
+    if (r.error) return viewRegister(r.error);
+    key = r.device_key; store.set("gb_cassa_key", key);
+    const m = await api("merchant", null, "GET"); merchant = m.merchant;
+    viewCassa(r.status === "active" ? null : "Negozio registrato. Gatebill controlla i dati e attiva l'emissione (di solito in giornata): intanto puoi già provare la cassa, le fatture partono all'attivazione.");
+  };
+}
+
+// ------------------------------------------------------------------ la cassa
+function viewCassa(note) {
+  clearTimeout(timer);
+  $("#exit").style.display = ""; $("#who").textContent = merchant ? `${merchant.name} · P.IVA ${merchant.piva}${merchant.status !== "active" ? " · in attesa di attivazione" : ""}` : "";
+  view.innerHTML = `<div class="card"><h2>Nuova vendita</h2>
+    ${note ? `<div class="msg ok">${esc(note)}</div>` : ""}
+    <label>Importo incassato (o da incassare)</label><input class="amt" id="amt" inputmode="decimal" placeholder="0,00" autofocus>
+    <div class="row"><button class="primary" id="show">Mostra il QR al cliente</button></div>
+    <p class="hint" style="margin-top:14px">Il cliente inquadra con l'app Gatebill. Tu incassi sul tuo POS come sempre; quando il pagamento è andato, tocchi «Emetti fattura».</p></div>
+    ${log.length ? `<div class="card" style="margin-top:14px"><h2 style="font-size:16px">Oggi</h2><ul class="log">${log.map((l) => `<li><span>${esc(l.company)}</span><span class="m">${esc(l.number || "")} ${eur(l.amount)}</span></li>`).join("")}</ul></div>` : ""}`;
+  $("#amt").onkeydown = (e) => { if (e.key === "Enter") $("#show").click(); };
+  $("#show").onclick = async () => {
+    const amount = Number($("#amt").value.replace(",", "."));
+    if (!(amount > 0)) { $("#amt").focus(); return; }
+    $("#show").disabled = true;
+    const r = await api("resolve", { amount, currency: "EUR", paid_at: new Date().toISOString(), platform: "web" });
+    if (r.error) return viewCassa() || alertMsg(r.error);
+    viewSession(r, amount);
+  };
+}
+function alertMsg(m) { const c = view.querySelector(".card"); if (c) c.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(m)}</div>`); }
+function viewSession(s, amount) {
+  const company = s.company?.name;
+  view.innerHTML = `<div class="card"><div class="big">${eur(amount)}</div>
+    ${company ? "" : `<div class="qr" id="qr">${Gatebill.qrSvg(s.claim_url, 300)}</div>`}
+    <div class="state" id="state">${company ? `Azienda riconosciuta: <b>${esc(company)}</b>` : "In attesa che il cliente inquadri…"}</div>
+    <div class="row"><button class="ghost" id="cancel">Annulla</button><button class="primary" id="issue" ${company ? "" : "disabled"}>Emetti fattura</button></div>
+    <div id="out"></div></div>`;
+  $("#cancel").onclick = async () => { clearTimeout(timer); await api("decline", { session_id: s.session_id }); viewCassa(); };
+  $("#issue").onclick = async () => {
+    clearTimeout(timer); $("#issue").disabled = true; $("#state").textContent = "Emetto la fattura…";
+    const r = await api("issue", { session_id: s.session_id, paid_at: new Date().toISOString(), amount });
+    if (r.error) { $("#state").innerHTML = `<span style="color:var(--bad)">${esc(r.error)}</span>`; $("#issue").disabled = false; return; }
+    remember({ company: r.company?.name ?? company ?? "", amount: r.amount, number: r.invoice?.number, at: Date.now() });
+    const qr = $("#qr"); if (qr) qr.remove();
+    $("#state").innerHTML = `Fattura <b>${esc(r.invoice?.number)}</b> emessa a <b>${esc(r.company?.name ?? company)}</b>. ${r.invoice?.status === "draft" ? "La trasmette Gatebill a SdI." : ""}`;
+    $("#out").innerHTML = `<div class="lines">${(r.receipt_lines || []).map(esc).join("\n")}</div>
+      <div class="row">${r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener"><button>Copia di cortesia</button></a>` : ""}<button class="primary" id="next">Nuova vendita</button></div>`;
+    $("#issue").parentElement.style.display = "none";
+    $("#next").onclick = () => viewCassa();
+  };
+  if (company) return;
+  const started = Date.now();
+  const tick = async () => {
+    const st = await api(`session?id=${encodeURIComponent(s.session_id)}`, null, "GET");
+    const state = $("#state"); if (!state) return;
+    if (st.status === "resolved") { $("#qr")?.remove(); state.innerHTML = `Azienda riconosciuta: <b>${esc(st.company?.name)}</b>. Incassa, poi emetti.`; $("#issue").disabled = false; return; }
+    if (st.status === "declined" || st.status === "expired") { state.textContent = st.status === "expired" ? "QR scaduto (20 minuti): ripeti." : "Annullata."; return; }
+    timer = setTimeout(tick, Date.now() - started < 180000 ? 2000 : 5000);
+  };
+  timer = setTimeout(tick, 2000);
+}
+$("#exit").onclick = () => { if (!confirm("Togliere la chiave del negozio da questo dispositivo?")) return; key = null; merchant = null; store.set("gb_cassa_key", null); viewLogin(); };
+
+(async () => {
+  if (!key) return viewLogin();
+  const r = await api("merchant", null, "GET");
+  if (r.error) { key = null; store.set("gb_cassa_key", null); return viewLogin(r.error); }
+  merchant = r.merchant; viewCassa();
+})();
+})();
+</script>
+</body></html>

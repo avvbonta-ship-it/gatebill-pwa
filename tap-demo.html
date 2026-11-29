@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Negozio di prova · checkout</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#e3e7ec}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:24px 16px}
+main{max-width:520px;margin:0 auto}
+.shop{display:flex;align-items:center;gap:10px;margin-bottom:18px}.shop b{font-size:18px}.shop span{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:8px 0;border-bottom:1px solid var(--line)}td.r{text-align:right}tr.tot td{border:0;font-weight:700;font-size:18px;padding-top:12px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
+.pay{display:block;width:100%;margin-top:14px;padding:14px;border-radius:12px;border:0;background:#2563eb;color:#fff;font:600 16px inherit;cursor:pointer}
+.gb{margin:14px 0 4px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gb .or{color:var(--muted);font-size:13px}
+.note{font-size:13px;color:var(--muted)}.note code{background:var(--bg);padding:2px 6px;border-radius:6px}
+#ev{font:13px/1.5 ui-monospace,Menlo,monospace;background:#0a0c11;color:#d7e3f4;border-radius:10px;padding:12px;white-space:pre-wrap;min-height:48px}
+</style></head>
+<body><main>
+<div class="shop"><div style="width:36px;height:36px;border-radius:10px;background:#2563eb"></div><div><b>Negozio di prova</b><br><span>Pagina finta: fa vedere il bottone Gatebill in un checkout qualsiasi</span></div></div>
+
+<form class="card" id="checkout" onsubmit="return false">
+  <h2>Il tuo ordine</h2>
+  <table><tr><td>Cartucce stampante ×2</td><td class="r">9,90 €</td></tr><tr><td>Spedizione</td><td class="r">2,40 €</td></tr><tr class="tot"><td>Totale</td><td class="r">12,30 €</td></tr></table>
+  <label>Email</label><input value="ufficio@esempio.it" readonly>
+  <label>Carta</label><input value="•••• •••• •••• 4242" readonly>
+  <div class="gb"><span id="gatebill"></span><span class="or">← se compri per un'azienda: fattura elettronica senza compilare niente</span></div>
+  <button class="pay" type="button" onclick="document.getElementById('ev').textContent+='\n[negozio] Pagamento simulato: qui il server del negozio incassa e chiama issue con la sua chiave segreta → la fattura nasce.';">Paga 12,30 €</button>
+</form>
+
+<div class="card"><h2>Cosa succede dietro</h2><div id="ev">[pagina] In attesa. Tocca «Fattura con Gatebill».</div>
+<p class="note">Il bottone usa solo la <code>chiave pubblica</code> del negozio: apre una sessione per 12,30 € e mostra il QR. Quando il cliente conferma dall'app, qui compare l'azienda e il campo nascosto <code>gatebill_session_id</code> si riempie. L'emissione la fa il server del negozio, dopo l'incasso, con la chiave segreta.</p></div>
+
+<script src="https://app.gatebill.it/tap.js" data-key="gbw_1e18a728dab52d7975ae92c968de3dd356a06b60ffee514e" data-amount="12.30" data-order="DEMO-1" data-target="#gatebill" data-return="https://app.gatebill.it/tap-demo.html"></script>
+<script>
+document.addEventListener("gatebill:resolved", (e) => {
+  const s = e.detail, ev = document.getElementById("ev");
+  ev.textContent += `\n[gatebill] Sessione ${s.session_id} → ${s.company && s.company.name} (P.IVA ${s.company && s.company.piva}), ordine ${s.order_ref}.`;
+  ev.textContent += `\n[pagina] Campo nascosto gatebill_session_id = ${document.querySelector('input[name="gatebill_session_id"]').value}`;
+});
+</script>
+</main></body></html>
