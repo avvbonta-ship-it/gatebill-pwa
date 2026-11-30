@@ -148,10 +148,26 @@ async function api(route, body, opts = {}) {
 
 // ------------------------------------------------------------------ accesso
 async function boot() {
+  // Ingresso da un link personale (#/entra/<gettone>), senza credenziali: la funzione gatebill-entra restituisce la sessione dell'ospite.
+  const guest = /^#\/entra\/([0-9a-f]{40})$/.exec(location.hash);
+  let guestError = null;
+  if (guest) {
+    main.innerHTML = `<div class="card login"><h1>Gatebill</h1><p class="lead">Un attimo…</p></div>`;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/gatebill-entra`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify({ token: guest[1] }) });
+      const d = await r.json().catch(() => ({}));
+      if (d.access_token) {
+        const { error } = await sb.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+        if (error) guestError = error.message; else if (d.tenant_id) store.set("gb.tenant", d.tenant_id);
+      } else guestError = d.error || "Questo link non è valido";
+    } catch { guestError = "Collegamento non riuscito: riprova"; }
+    history.replaceState(null, "", location.pathname + location.search + "#/mese");
+  }
   const { data } = await sb.auth.getSession();
   session = data.session;
   sb.auth.onAuthStateChange((_e, s) => { session = s; });
-  route();
+  await route();
+  if (guestError && !session) viewLogin(guestError);
 }
 
 async function loadTenants() {
