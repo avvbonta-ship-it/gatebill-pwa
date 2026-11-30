@@ -47,8 +47,8 @@ a{color:var(--accent)}
 @media (max-width:520px){.step{grid-template-columns:1fr}.num{display:none}}
 </style></head>
 <body><main>
-<header><img src="icon.svg" alt=""><h1>Dal pagamento alla fattura, dal vivo</h1></header>
-<p class="lead">Quattro passi, con il motore vero di Gatebill. <b>Di simulato c'è solo la carta</b>: nessun addebito. Tutto il resto (l'autorizzazione che arriva dalla banca, il tocco sull'adesivo, l'abbinamento, la fattura elettronica) è il percorso di produzione.</p>
+<header><img src="icon.svg" alt=""><h1 id="h1">Dal pagamento alla fattura, dal vivo</h1></header>
+<p class="lead" id="lead">Quattro passi, con il motore vero di Gatebill. <b>Di simulato c'è solo la carta</b>: nessun addebito. Tutto il resto (l'autorizzazione che arriva dalla banca, il tocco sull'adesivo, l'abbinamento, la fattura elettronica) è il percorso di produzione.</p>
 <div id="view"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
@@ -62,6 +62,22 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const eur = (n) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(Number(n) || 0);
 const hms = (iso) => new Date(iso).toLocaleTimeString("it-IT");
 let session = (await sb.auth.getSession()).data.session;
+
+// Con #telepass nell'indirizzo il racconto è quello dell'emittente: la carta è TBusiness e l'avviso arriva da Telepass.
+const TP = /telepass/i.test(location.hash + location.search);
+const T = TP ? {
+  s1: "Il dipendente paga con la carta TBusiness", w1: "Un bar, fuori dalla rete Telepass: oggi per questa spesa c'è solo un riepilogo. Il negozio incassa come sempre, sul suo POS.", card: "Carta TBusiness",
+  s2: "Telepass avvisa Gatebill", w2: "Telepass è l'emittente: conosce l'autorizzazione nell'istante in cui avviene e la passa a Gatebill in tempo reale. Nessun dato della carta, solo importo, ora, esercente e codice di autorizzazione.",
+  s3: "Il dipendente conferma con un tocco", w3: "Sull'adesivo del negozio, oppure direttamente nella notifica dell'app Telepass: «ho pagato qui, la fattura va alla mia azienda».",
+} : {
+  s1: "Il cliente paga al POS del negozio", w1: "Il negozio incassa come sempre, sul suo terminale. Gatebill qui non c'entra e non tocca i soldi.", card: "Carta aziendale",
+  s2: "La banca del cliente avvisa Gatebill", w2: "L'azienda ha collegato il suo conto: ogni autorizzazione della carta arriva a Gatebill in pochi secondi (Revolut) o minuti (altre banche).",
+  s3: "Il cliente appoggia il telefono sull'adesivo", w3: "Accanto al POS c'è l'adesivo Gatebill del negozio (NFC + QR). Un tocco dice «ho pagato qui, la fattura va alla mia azienda».",
+};
+if (TP) {
+  $("#h1").textContent = "Dal pagamento TBusiness alla fattura, dal vivo";
+  $("#lead").innerHTML = "Quattro passi, con il motore vero di Gatebill. <b>Di simulato ci sono la carta e il flusso di Telepass</b>: nessun addebito. Abbinamento, numerazione e fattura elettronica sono il percorso di produzione.";
+}
 
 async function call(path, body) {
   const s = (await sb.auth.getSession()).data.session;
@@ -88,17 +104,17 @@ function render(err) {
   const a = state.pay?.authorization, m = state.pay?.merchant ?? state.tap?.merchant, c = state.pay?.company ?? state.tap?.company, inv = state.tap?.invoice;
   view.innerHTML = `
   <section class="step ${cls(1)}"><div class="num">1</div><div>
-    <h2>Il cliente paga al POS del negozio</h2><p class="who">Il negozio incassa come sempre, sul suo terminale. Gatebill qui non c'entra e non tocca i soldi.</p>
-    ${state.step === 1 ? `<div class="row"><input class="amt" id="amt" inputmode="decimal" value="4,50" aria-label="Importo in euro"><button class="primary" id="pay">Avvicina la carta</button></div><p class="hint">Negozio: Bar Prova Gatebill, Cagliari (dimostrativo). Carta aziendale •••• 4242.</p>`
+    <h2>${T.s1}</h2><p class="who">${T.w1}</p>
+    ${state.step === 1 ? `<div class="row"><input class="amt" id="amt" inputmode="decimal" value="4,50" aria-label="Importo in euro"><button class="primary" id="pay">Avvicina la carta</button></div><p class="hint">Negozio: Bar Prova Gatebill, Cagliari (dimostrativo). ${T.card} •••• 4242.</p>`
       : `<div class="fact ok">Pagamento autorizzato: <b>${eur(a.amount)}</b> · carta •••• ${esc(a.card_last4)} · aut. ${esc(a.auth_code)} · ${hms(a.authorized_at)}</div>`}
     ${err && state.step === 1 ? `<div class="fact err">${esc(err)}</div>` : ""}</div></section>
 
   <section class="step ${cls(2)}"><div class="num">2</div><div>
-    <h2>La banca del cliente avvisa Gatebill</h2><p class="who">L'azienda ha collegato il suo conto: ogni autorizzazione della carta arriva a Gatebill in pochi secondi (Revolut) o minuti (altre banche).</p>
+    <h2>${T.s2}</h2><p class="who">${T.w2}</p>
     ${state.step >= 2 ? `<div class="fact">Autorizzazione ricevuta per <b>${esc(c.name)}</b>: ${eur(a.amount)} presso «${esc(a.merchant_name)}», categoria ${esc(a.merchant_mcc)} (bar e ristoranti). Gatebill sa <b>chi</b> ha pagato e <b>quanto</b>; non sa ancora che il cliente vuole la fattura da questo negozio.</div>` : ""}</div></section>
 
   <section class="step ${cls(3)}"><div class="num">3</div><div>
-    <h2>Il cliente appoggia il telefono sull'adesivo</h2><p class="who">Accanto al POS c'è l'adesivo Gatebill del negozio (NFC + QR). Un tocco dice «ho pagato qui, la fattura va alla mia azienda».</p>
+    <h2>${T.s3}</h2><p class="who">${T.w3}</p>
     ${state.step === 3 ? `<div class="row"><div style="width:92px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff">${window.Gatebill ? Gatebill.qrSvg("https://app.gatebill.it/#/m/" + (m?.code ?? ""), 92) : ""}</div><button class="primary" id="tap">Appoggia il telefono</button></div><p class="hint">Dal vero è il telefono del cliente ad aprire la app; qui il tocco lo fa questa pagina, per conto dell'azienda di prova.</p>` : ""}
     ${state.step > 3 ? `<div class="fact ok">Tocco registrato alle ${hms(state.tap.tap.tapped_at)}: stesso cliente, stesso negozio, stessi minuti dell'autorizzazione. Abbinati.</div>` : ""}
     ${err && state.step === 3 ? `<div class="fact err">${esc(err)}</div>` : ""}</div></section>
@@ -107,7 +123,7 @@ function render(err) {
     <h2>La fattura nasce da sola</h2><p class="who">Gatebill la emette per conto del negozio (mandato), intestata all'azienda, e la mette già abbinata alla spesa. Nessuno ha compilato niente.</p>
     ${inv ? `<div class="fact"><b>Fattura n. ${esc(inv.number)}</b> del ${inv.doc_date.split("-").reverse().join("/")} · da ${esc(m.name)} a ${esc(c.name)}
       <table><tr><td>${esc(inv.description)}</td><td class="r">${eur(inv.net_amount)}</td></tr><tr><td>IVA ${Number(inv.vat_rate)}%</td><td class="r">${eur(inv.vat_amount)}</td></tr><tr class="tot"><td>Totale (pagato con carta)</td><td class="r">${eur(inv.gross_amount)}</td></tr></table></div>
-      <div class="row" style="margin-top:10px"><a href="${esc(state.tap.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a><button id="xml">Vedi il file XML</button><button id="again">Ricomincia</button></div>
+      <div class="row" style="margin-top:10px"><a href="${esc(state.tap.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a><button id="xml">Vedi il file XML</button><a href="./" target="_blank" rel="noopener"><button>Guarda il mese dell'azienda</button></a><button id="again">Ricomincia</button></div>
       <p class="hint"><span class="clock">Dal pagamento alla fattura: ${((state.t1 - state.t0) / 1000).toFixed(1)} secondi.</span> Questa è una fattura di prova: l'esercente è dimostrativo e non viene trasmessa. Con un negozio vero, a questo punto parte verso il Sistema di Interscambio e arriva nel cassetto fiscale dell'azienda; l'IVA di ${eur(inv.vat_amount)} diventa detraibile.</p>
       <pre id="xmlbox" hidden></pre>` : ""}</div></section>`;
   const pay = $("#pay"), tap = $("#tap");

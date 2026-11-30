@@ -61,8 +61,9 @@ let key = store.get("gb_cassa_key"), merchant = null, timer = null;
 const log = JSON.parse(store.get("gb_cassa_log") || "[]");
 const view = $("#view");
 
-async function api(path, body, method = body ? "POST" : "GET", k = key) {
-  const r = await fetch(`${API}/${path}`, { method, headers: { "content-type": "application/json", ...(k ? { "x-gatebill-pos": k } : {}) }, body: body ? JSON.stringify(body) : undefined });
+const RIEPILOGO = API.replace(/gatebill-pos$/, "gatebill-riepilogo");   // il riepilogo mensile ha la sua funzione
+async function api(path, body, method = body ? "POST" : "GET", k = key, base = API) {
+  const r = await fetch(`${base}/${path}`, { method, headers: { "content-type": "application/json", ...(k ? { "x-gatebill-pos": k } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return r.json().catch(() => ({ error: "Risposta non valida" }));
 }
 function remember(entry) { log.unshift(entry); log.splice(20); store.set("gb_cassa_log", JSON.stringify(log)); }
@@ -114,11 +115,12 @@ function viewCassa(note) {
     ${note ? `<div class="msg ok">${esc(note)}</div>` : ""}
     <label>Importo incassato (o da incassare)</label><input class="amt" id="amt" inputmode="decimal" placeholder="0,00">
     <div class="row"><button class="primary" id="show">Mostra il QR al cliente</button></div>
-    <p class="hint" style="margin-top:14px">Il cliente inquadra con l'app Gatebill. Tu incassi sul tuo POS come sempre; quando il pagamento è andato, tocchi «Emetti fattura».</p></div>
+    <p class="hint" style="margin-top:14px">Il cliente inquadra con l'app Gatebill. Tu incassi sul tuo POS come sempre; quando il pagamento è andato, tocchi «Emetti fattura». <b>Per questa vendita non battere lo scontrino:</b> la fattura lo sostituisce.</p></div>
     <div class="card" style="margin-top:14px"><h2 style="font-size:16px">L'adesivo tap-tap</h2>
     <p class="hint">Ancora meno gesti: con l'adesivo accanto al POS il cliente paga e appoggia il telefono. Se la sua banca o la tua cassa confermano l'importo, la fattura nasce da sola; altrimenti la richiesta compare qui sopra e la confermi con un tocco. Codice del negozio: <b class="mono">${esc(merchant?.code ?? "")}</b></p>
     <div class="row"><a href="adesivo.html#${esc(merchant?.code ?? "")}" target="_blank" rel="noopener"><button>Stampa l'adesivo</button></a></div></div>
     <div class="card" style="margin-top:14px" id="cic"><h2 style="font-size:16px">Cassa in Cloud</h2><p class="hint">Controllo…</p></div>
+    <div class="card" style="margin-top:14px" id="sum"><h2 style="font-size:16px">Per il tuo commercialista</h2><p class="hint">Controllo…</p></div>
     ${log.length ? `<div class="card" style="margin-top:14px"><h2 style="font-size:16px">Oggi</h2><ul class="log">${log.map((l) => `<li><span>${esc(l.company)}</span><span class="m">${esc(l.number || "")} ${eur(l.amount)}</span></li>`).join("")}</ul></div>` : ""}`;
   $("#amt").onkeydown = (e) => { if (e.key === "Enter") $("#show").click(); };
   $("#show").onclick = async () => {
@@ -129,7 +131,7 @@ function viewCassa(note) {
     if (r.error) return viewCassa() || alertMsg(r.error);
     clearTimeout(reqTimer); viewSession(r, amount);
   };
-  loadRequests(); loadCic();
+  loadRequests(); loadCic(); loadSummary();
 }
 
 // Le richieste arrivate dall'adesivo: il cliente ha toccato e aspetta; qui si conferma l'importo incassato.
@@ -182,6 +184,55 @@ async function loadCic(msg) {
     $("#cicOn").disabled = true; $("#cicOn").textContent = "Collego…";
     const r = await api("cic/connect", { api_key: k });
     loadCic(r.error || null);
+  };
+}
+// Il riepilogo del mese: lo prepara Gatebill e il primo del mese lo manda da solo a chi tiene la contabilità.
+let sumMonth = null;
+async function loadSummary(note) {
+  const box = $("#sum"); if (!box) return;
+  const now = new Date(), ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const months = [ym(now), ym(new Date(now.getFullYear(), now.getMonth() - 1, 1))];
+  sumMonth = sumMonth || months[0];
+  const r = await api(`summary?month=${sumMonth}`, null, "GET", key, RIEPILOGO).catch(() => ({}));
+  if (r.error || !r.totals) { box.innerHTML = `<h2 style="font-size:16px">Per il tuo commercialista</h2><p class="hint">${esc(r.error || "Riepilogo non disponibile")}</p>`; return; }
+  const t = r.totals, mail = r.merchant?.accountant_email || "";
+  const todo = t.count === 0 ? "Nessuna fattura emessa in questo mese."
+    : `${t.count} ${t.count === 1 ? "fattura" : "fatture"} per ${eur(t.gross)} (IVA ${eur(t.vat)}).` +
+      (t.scorporo_gross > 0 ? ` Da togliere dai corrispettivi: ${eur(t.scorporo_gross)} (scontrino già battuto).` : "") +
+      (t.scorporo_likely_gross > 0 ? ` Da verificare: ${eur(t.scorporo_likely_gross)} (vendite dall'adesivo).` : "") +
+      (t.scorporo_gross === 0 && t.scorporo_likely_gross === 0 ? " Niente da togliere dai corrispettivi." : "");
+  box.innerHTML = `<h2 style="font-size:16px">Per il tuo commercialista</h2>
+    <p class="hint">Tu non devi fare nulla: il primo di ogni mese Gatebill manda al tuo commercialista l'elenco delle fatture emesse per tuo conto e gli importi da togliere dai corrispettivi.</p>
+    ${note ? `<div class="msg ok">${esc(note)}</div>` : ""}
+    <label for="sumM">Mese</label><select id="sumM" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)">${months.map((m) => `<option value="${m}" ${m === sumMonth ? "selected" : ""}>${new Date(m + "-01").toLocaleDateString("it-IT", { month: "long", year: "numeric" })}</option>`).join("")}</select>
+    <div class="msg" style="margin-top:10px">${esc(todo)}</div>
+    <div class="row">${t.count ? `<button id="sumCsv">Scarica l'elenco</button>` : ""}</div>
+    <label for="sumMail" style="margin-top:12px">Email del commercialista</label><input id="sumMail" type="email" autocomplete="off" placeholder="${esc(r.merchant?.email || "studio@esempio.it")}" value="${esc(mail)}">
+    <div class="row"><button id="sumSave">Salva</button></div>
+    <p class="hint">Se lasci vuoto, il riepilogo arriva alla tua email${r.merchant?.email ? ` (${esc(r.merchant.email)})` : ""}.</p>
+    <h2 style="font-size:16px;margin-top:18px">Conservazione delle fatture</h2>
+    ${r.merchant?.ade_storage_at
+      ? `<div class="msg ok">A posto: hai aderito alla conservazione dell'Agenzia delle Entrate (confermato il ${new Date(r.merchant.ade_storage_at).toLocaleDateString("it-IT")}). Le fatture emesse da Gatebill per tuo conto ci entrano da sole.</div>`
+      : `<p class="hint">Le fatture elettroniche si conservano a norma per dieci anni. Il modo gratuito è il servizio dell'Agenzia delle Entrate: se hai già aderito (di solito lo ha fatto il commercialista), le fatture emesse da Gatebill ci entrano da sole e non devi fare altro.</p>
+        <p class="hint">Se non hai aderito, si fa una volta sola: entra in <a href="https://ivaservizi.agenziaentrate.gov.it/portale/" target="_blank" rel="noopener">Fatture e Corrispettivi</a> con SPID o CIE, apri «Fatturazione elettronica e conservazione» e accetta l'accordo del servizio di conservazione. Nel dubbio chiedi al commercialista.</p>
+        <div class="row"><button id="stoOk">Ho aderito</button></div>`}`;
+  if ($("#stoOk")) $("#stoOk").onclick = async () => {
+    $("#stoOk").disabled = true;
+    const x = await api("storage", { confirmed: true }, "POST", key, RIEPILOGO);
+    loadSummary(); if (x.error) alertMsg(x.error);
+  };
+  $("#sumM").onchange = (e) => { sumMonth = e.target.value; loadSummary(); };
+  if ($("#sumCsv")) $("#sumCsv").onclick = () => {
+    // Il file si apre in una scheda: da lì «Salva con nome» (funziona anche dove i download diretti sono bloccati).
+    const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = `fatture-GB-${merchant?.piva ?? ""}-${sumMonth}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  };
+  $("#sumSave").onclick = async () => {
+    $("#sumSave").disabled = true;
+    const x = await api("accountant", { email: $("#sumMail").value.trim() }, "POST", key, RIEPILOGO);
+    loadSummary(x.error ? null : (x.accountant_email ? "Salvato: il riepilogo andrà a " + x.accountant_email : "Salvato: il riepilogo andrà alla tua email"));
+    if (x.error) alertMsg(x.error);
   };
 }
 function alertMsg(m) { const c = view.querySelector(".card"); if (c) c.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(m)}</div>`); }
