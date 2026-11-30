@@ -665,20 +665,32 @@ async function viewTaps() {
 // banca e, in chiaro, se il documento fiscale c'è, manca o non è dovuto.
 async function viewDoc(id, what = "document") {
   main.innerHTML = `<div class="docbar"><a href="#/mese"><button>← Mese</button></a><span class="sub" id="docTitle">${what === "payment" ? "Apro la ricevuta…" : "Apro il documento…"}</span><span id="docOpen"></span></div><div class="docframe" id="docFrame"></div>`;
-  const r = what === "payment" ? await api("payment", { transaction_id: id }, { quiet: true, fn: FN_DOCS }) : await api("render", { document_id: id }, { quiet: true, fn: FN_DOCS });
+  // La fattura nata al tap ha la sua copia di cortesia a un indirizzo pubblico: si apre con un link vero,
+  // che funziona anche sui telefoni dove il riquadro o la scheda con il contenuto incollato non si aprono.
+  let r = null;
+  if (what !== "payment") {
+    const { data: d0 } = await sb.from("documents").select("raw").eq("id", id).maybeSingle();
+    if (d0?.raw?.courtesy_url) r = { url: d0.raw.courtesy_url, kind: "invoice" };
+  }
+  if (!r) r = what === "payment" ? await api("payment", { transaction_id: id }, { quiet: true, fn: FN_DOCS }) : await api("render", { document_id: id }, { quiet: true, fn: FN_DOCS });
   if (r.error) { $("#docTitle").textContent = r.error; return; }
   const frame = document.createElement("iframe");
   frame.title = "Documento"; frame.setAttribute("referrerpolicy", "no-referrer");
   if (r.url) {
     frame.src = r.url;
     $("#docTitle").textContent = r.kind === "receipt" ? "Scontrino" : "Fattura";
-    $("#docOpen").innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener"><button class="ghost">Apri in una scheda</button></a>`;
+    $("#docOpen").innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura a tutto schermo</button></a>`;
   } else {
     if (r.sandbox) frame.setAttribute("sandbox", ""); // una email: niente script, niente form
     frame.srcdoc = r.html;
     $("#docTitle").textContent = r.title || "Documento";
     const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Apri in una scheda";
-    b.onclick = () => { const u = URL.createObjectURL(new Blob([r.html], { type: "text/html" })); window.open(u, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(u), 60_000); };
+    b.onclick = () => {
+      // Prima una scheda vuota aperta dal tocco (i telefoni la permettono), poi il contenuto; se il browser la blocca, si apre qui.
+      const w = window.open("", "_blank");
+      if (w) { w.document.open(); w.document.write(r.html); w.document.close(); }
+      else { const u = URL.createObjectURL(new Blob([r.html], { type: "text/html" })); location.href = u; }
+    };
     $("#docOpen").appendChild(b);
   }
   $("#docFrame").appendChild(frame);
