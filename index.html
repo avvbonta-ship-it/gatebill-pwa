@@ -93,10 +93,12 @@ td.date{white-space:nowrap;color:var(--muted)}
     <button id="logout" hidden>Esci</button>
   </div>
   <nav id="nav" hidden>
-    <a href="#/mese">Mese</a>
-    <a href="#/eccezioni">Eccezioni<span class="n" id="excN"></span></a>
-    <a href="#/importa">Importa</a>
-    <a href="#/metriche">Metriche</a>
+    <a href="#/mese" data-co>Mese</a>
+    <a href="#/eccezioni" data-co>Eccezioni<span class="n" id="excN"></span></a>
+    <a href="#/documenti">Documenti</a>
+    <a href="#/tocchi">Tocchi</a>
+    <a href="#/importa" data-co>Importa</a>
+    <a href="#/metriche" data-co>Metriche</a>
     <a href="#/impostazioni">Impostazioni</a>
     <a href="#/operazioni" id="navOps" hidden>Esercenti</a>
   </nav>
@@ -596,28 +598,42 @@ async function viewTap(code) {
   main.innerHTML = `<div class="card login"><h1>${esc(m.merchant.name)}</h1>
     <p class="lead">${m.merchant.city ? esc(m.merchant.city) + ". " : ""}Hai appena pagato qui? La fattura va ${who}.</p>
     ${tenants.length > 1 ? `<label>Intestata a</label><select id="tapTenant">${tenants.map((t) => `<option value="${t.id}" ${t.id === tenant.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
-    <label>Importo pagato (facoltativo: aiuta a trovare il pagamento)</label><input id="tapAmt" inputmode="decimal" placeholder="es. 12,30">
+    <label>${tenant.kind === "person" ? "Importo pagato (il negozio lo conferma)" : "Importo pagato (facoltativo: aiuta a trovare il pagamento)"}</label><input id="tapAmt" inputmode="decimal" placeholder="es. 12,30">
     <div class="row" style="margin-top:12px"><button class="primary" id="tapGo">Sì, fattura ${tenant.kind === "person" ? "a me" : "alla mia azienda"}</button></div>
-    <p class="hint">${m.merchant.active ? "Nessun altro gesto: appena la banca conferma il pagamento, la fattura nasce e la trovi nel mese." : "Questo esercente è in attesa di attivazione: il tocco resta registrato e la fattura parte all'attivazione."}</p></div>`;
+    <p class="hint">${m.merchant.active ? (tenant.kind === "person" ? "Nessun altro gesto: il negozio conferma e il documento arriva nella tua app. Non si perde e non sbiadisce." : "Nessun altro gesto: appena la banca o il negozio confermano il pagamento, la fattura nasce e la trovi nel mese.") : "Questo esercente è in attesa di attivazione: il tocco resta registrato e la fattura parte all'attivazione."}</p></div>`;
   $("#tapGo").onclick = async () => {
     $("#tapGo").disabled = true; $("#tapGo").textContent = "Un attimo…";
     const tid = $("#tapTenant") ? $("#tapTenant").value : tenant.id;
     const r = await api("tap", { code, tenant_id: tid, amount: $("#tapAmt").value }, { quiet: true, fn: FN_POS });
     if (r.error) { viewTap(code); setTimeout(() => main.querySelector(".card")?.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(r.error)}</div>`), 50); return; }
     const issued = r.status === "issued" && r.invoice;
+    if (r.status === "delivered") { main.innerHTML = `<div class="card login"><h1>Fatto</h1><p class="lead">Lo scontrino di ${esc(m.merchant.name)}${r.amount ? ` (<b>${eur(r.amount, "EUR")}</b>)` : ""} è nella tua app.</p><div class="row" style="margin-top:12px">${r.document_id ? `<a href="#/doc/${esc(r.document_id)}"><button class="primary">Apri lo scontrino</button></a> ` : ""}<a href="#/documenti"><button>I miei documenti</button></a></div></div>`; return; }
     main.innerHTML = `<div class="card login"><h1>${issued ? "Fatto" : "Registrato"}</h1>
       <p class="lead">${issued
         ? `${esc(m.merchant.name)} ha emesso la fattura <b>${esc(r.invoice.number)}</b> di <b>${eur(r.amount, "EUR")}</b> intestata a <b>${esc(r.company)}</b>.`
-        : `Appena la banca conferma il pagamento da ${esc(m.merchant.name)}, la fattura intestata a <b>${esc(r.company)}</b> nasce da sola${r.amount ? ` (${eur(r.amount, "EUR")})` : ""}. Di solito pochi minuti; la trovi nel mese, abbinata alla spesa.`}</p>
+        : tenant.kind === "person"
+          ? `${esc(m.merchant.name)} ha ricevuto la tua richiesta: appena conferma l'importo, il documento intestato a <b>${esc(r.company)}</b> arriva qui, fra i tuoi documenti.`
+          : `Appena la banca o il negozio confermano il pagamento da ${esc(m.merchant.name)}, la fattura intestata a <b>${esc(r.company)}</b> nasce da sola${r.amount ? ` (${eur(r.amount, "EUR")})` : ""}. Di solito pochi minuti; la trovi nel mese, abbinata alla spesa.`}</p>
       ${r.reason && !issued && r.status === "matched" ? `<div class="msg err">${esc(r.reason)}</div>` : ""}
-      <div class="row" style="margin-top:12px">${issued && r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a> ` : ""}<a href="#/tocchi"><button>I miei tocchi</button></a> <a href="#/mese"><button>Vai al mese</button></a></div></div>`;
+      <div class="row" style="margin-top:12px">${issued && r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a> ` : ""}<a href="#/tocchi"><button>I miei tocchi</button></a> <a href="${tenant.kind === "person" ? "#/documenti" : "#/mese"}"><button>${tenant.kind === "person" ? "I miei documenti" : "Vai al mese"}</button></a></div></div>`;
   };
+}
+// ------------------------------------------------------------------ documenti (#/documenti): fatture e scontrini ricevuti, i più recenti in alto
+async function viewDocs() {
+  main.innerHTML = `<div class="card"><h1>I miei documenti</h1><p class="hint">Carico…</p></div>`;
+  const { data, error } = await sb.from("documents").select("id, kind, number, doc_date, supplier_name, gross_amount, currency, raw").eq("tenant_id", tenant.id).order("doc_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
+  if (error) { main.innerHTML = `<div class="card"><h1>I miei documenti</h1><div class="msg err">${esc(error.message)}</div></div>`; return; }
+  const label = (d) => d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura" : "Fattura";
+  const rows = (data ?? []).map((d) => `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><a href="#/doc/${d.id}" style="text-decoration:none;color:inherit;flex:1"><b>${esc(d.supplier_name ?? "")}</b><br><span class="hint">${label(d)}${d.number ? " n. " + esc(d.number) : ""} · ${dmy(d.doc_date)}</span></a><span style="text-align:right;white-space:nowrap">${eur(d.gross_amount, d.currency)}</span></li>`).join("");
+  main.innerHTML = `<div class="card"><h1>I miei documenti</h1>
+    ${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Ancora niente. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo (o inquadri il QR). Il documento arriva qui da solo: vale per garanzie, resi e detrazioni.</p>`}
+    <div class="row" style="margin-top:12px"><a href="#/tocchi"><button>I miei tocchi</button></a></div></div>`;
 }
 async function viewTaps() {
   main.innerHTML = `<div class="card"><h1>I miei tocchi</h1><p class="hint">Carico…</p></div>`;
   const r = await api(`taps?tenant_id=${tenant.id}`, {}, { quiet: true, fn: FN_POS, method: "GET" });
   const rows = (r.taps ?? []).map((t) => {
-    const st = { waiting: "In attesa della banca", matched: "Pagamento trovato", issued: "Fattura emessa", expired: "Scaduto senza pagamento", cancelled: "Annullato" }[t.status] ?? t.status;
+    const st = { waiting: "In attesa della banca", matched: "Pagamento trovato", issued: "Fattura emessa", delivered: "Scontrino nell'app", expired: "Scaduto senza pagamento", cancelled: "Annullato" }[t.status] ?? t.status;
     return `<li style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(t.pos_merchants?.name ?? "")}</b><br><span class="hint">${new Date(t.tapped_at).toLocaleString("it-IT")} · ${st}${t.note ? " · " + esc(t.note) : ""}</span></span><span style="text-align:right">${t.issued_invoices ? `${esc(t.issued_invoices.number)}<br>${eur(t.issued_invoices.gross_amount, "EUR")}${t.invoice_url ? `<br><a href="${esc(t.invoice_url)}" target="_blank" rel="noopener">apri</a>` : ""}` : t.amount_hint ? eur(t.amount_hint, "EUR") : ""}</span></li>`;
   }).join("");
   main.innerHTML = `<div class="card"><h1>I miei tocchi</h1>${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Nessun tocco ancora. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo.</p>`}<div class="row" style="margin-top:12px"><a href="#/mese"><button>Vai al mese</button></a></div></div>`;
@@ -666,9 +682,13 @@ async function route() {
     if (!tenant) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore.</div>`; return; }
   }
   if (claim) return viewClaim(claim[1]);
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", h.startsWith(a.getAttribute("href"))));
+  document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });   // un privato non ha mese, eccezioni, import
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   if (h.startsWith("#/tocchi")) return viewTaps();
-  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", h.startsWith(a.getAttribute("href"))));
+  if (h.startsWith("#/documenti")) return viewDocs();
+  // Un privato non ha un conto collegato: la sua casa sono i documenti, non il mese.
+  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni)/.test(h)) return viewDocs();
   if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
   if (h.startsWith("#/operazioni")) return viewOps();
   if (role === "partner") return viewMetrics();

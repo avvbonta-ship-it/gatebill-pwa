@@ -107,16 +107,18 @@ function viewRegister(msg) {
 
 // ------------------------------------------------------------------ la cassa
 function viewCassa(note) {
-  clearTimeout(timer);
+  clearTimeout(timer); clearTimeout(reqTimer);
   $("#exit").style.display = ""; $("#who").textContent = merchant ? `${merchant.name} · P.IVA ${merchant.piva}${merchant.status !== "active" ? " · in attesa di attivazione" : ""}` : "";
-  view.innerHTML = `<div class="card"><h2>Nuova vendita</h2>
+  view.innerHTML = `<div id="requests"></div>
+    <div class="card"><h2>Nuova vendita</h2>
     ${note ? `<div class="msg ok">${esc(note)}</div>` : ""}
-    <label>Importo incassato (o da incassare)</label><input class="amt" id="amt" inputmode="decimal" placeholder="0,00" autofocus>
+    <label>Importo incassato (o da incassare)</label><input class="amt" id="amt" inputmode="decimal" placeholder="0,00">
     <div class="row"><button class="primary" id="show">Mostra il QR al cliente</button></div>
     <p class="hint" style="margin-top:14px">Il cliente inquadra con l'app Gatebill. Tu incassi sul tuo POS come sempre; quando il pagamento è andato, tocchi «Emetti fattura».</p></div>
     <div class="card" style="margin-top:14px"><h2 style="font-size:16px">L'adesivo tap-tap</h2>
-    <p class="hint">Ancora meno gesti: con l'adesivo accanto al POS il cliente paga, appoggia il telefono, e la fattura nasce da sola quando la sua banca conferma. Tu non tocchi nulla. Codice del negozio: <b class="mono">${esc(merchant?.code ?? "")}</b></p>
+    <p class="hint">Ancora meno gesti: con l'adesivo accanto al POS il cliente paga e appoggia il telefono. Se la sua banca o la tua cassa confermano l'importo, la fattura nasce da sola; altrimenti la richiesta compare qui sopra e la confermi con un tocco. Codice del negozio: <b class="mono">${esc(merchant?.code ?? "")}</b></p>
     <div class="row"><a href="adesivo.html#${esc(merchant?.code ?? "")}" target="_blank" rel="noopener"><button>Stampa l'adesivo</button></a></div></div>
+    <div class="card" style="margin-top:14px" id="cic"><h2 style="font-size:16px">Cassa in Cloud</h2><p class="hint">Controllo…</p></div>
     ${log.length ? `<div class="card" style="margin-top:14px"><h2 style="font-size:16px">Oggi</h2><ul class="log">${log.map((l) => `<li><span>${esc(l.company)}</span><span class="m">${esc(l.number || "")} ${eur(l.amount)}</span></li>`).join("")}</ul></div>` : ""}`;
   $("#amt").onkeydown = (e) => { if (e.key === "Enter") $("#show").click(); };
   $("#show").onclick = async () => {
@@ -125,7 +127,61 @@ function viewCassa(note) {
     $("#show").disabled = true;
     const r = await api("resolve", { amount, currency: "EUR", paid_at: new Date().toISOString(), platform: "web" });
     if (r.error) return viewCassa() || alertMsg(r.error);
-    viewSession(r, amount);
+    clearTimeout(reqTimer); viewSession(r, amount);
+  };
+  loadRequests(); loadCic();
+}
+
+// Le richieste arrivate dall'adesivo: il cliente ha toccato e aspetta; qui si conferma l'importo incassato.
+let reqTimer = null, reqSeen = "";
+async function loadRequests() {
+  clearTimeout(reqTimer);
+  const box = $("#requests"); if (!box) return;
+  const r = await api("taps-merchant", null, "GET").catch(() => ({}));
+  const waiting = (r.taps ?? []).filter((t) => t.status === "waiting");
+  const done = (r.taps ?? []).filter((t) => t.status === "issued" || t.status === "delivered").slice(0, 5);
+  const sig = JSON.stringify([waiting.map((t) => t.id), done.map((t) => t.id)]);
+  if (sig !== reqSeen && !box.querySelector("input:focus")) {
+    reqSeen = sig;
+    box.innerHTML = (waiting.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--accent)"><h2 style="font-size:16px">Richieste dai clienti</h2>${waiting.map((t) => `
+      <div class="req" data-id="${esc(t.id)}" style="border-top:1px solid var(--line);padding:10px 0">
+        <div><b>${esc(t.customer)}</b> <span class="hint">${t.person ? "privato" : "azienda"} · ${new Date(t.tapped_at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</span></div>
+        <div class="row" style="margin-top:8px;align-items:center"><input inputmode="decimal" placeholder="Importo incassato" value="${t.amount_hint != null ? String(Number(t.amount_hint).toFixed(2)).replace(".", ",") : ""}" style="flex:1.2"><button class="primary" data-act="issue">Emetti</button><button class="ghost" data-act="decline" style="flex:.6">No</button></div>
+        <div class="hint" data-out></div></div>`).join("")}</div>` : "") +
+      (done.length ? `<div class="card" style="margin-bottom:14px"><h2 style="font-size:16px">Dall'adesivo, oggi</h2><ul class="log">${done.map((t) => `<li><span>${esc(t.customer)}</span><span class="m">${t.invoice ? `${esc(t.invoice.number)} ${eur(t.invoice.gross_amount)}` : "scontrino consegnato"}</span></li>`).join("")}</ul></div>` : "");
+    box.querySelectorAll(".req button").forEach((b) => { b.onclick = async () => {
+      const row = b.closest(".req"), out = row.querySelector("[data-out]"), decline = b.dataset.act === "decline";
+      row.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      const res = await api("tap-issue", { tap_id: row.dataset.id, amount: row.querySelector("input").value, decline });
+      if (res.error || (!decline && !res.ok)) { out.innerHTML = `<span style="color:var(--bad)">${esc(res.error || res.reason || "Non riuscito")}</span>`; row.querySelectorAll("button").forEach((x) => { x.disabled = false; }); return; }
+      reqSeen = ""; loadRequests();
+    }; });
+  }
+  reqTimer = setTimeout(loadRequests, 5000);
+}
+
+// Cassa in Cloud: il negoziante incolla la SUA chiave API; da lì ogni scontrino arriva a Gatebill da solo.
+async function loadCic(msg) {
+  const box = $("#cic"); if (!box) return;
+  const st = await api("cic/status", null, "GET").catch(() => ({}));
+  if (st.connected) {
+    box.innerHTML = `<h2 style="font-size:16px">Cassa in Cloud</h2>
+      <div class="msg ${st.status === "active" ? "ok" : "err"}">${st.status === "active" ? "Collegata" : "Collegamento da rifare"}: ${st.receipts_today} scontrini ricevuti oggi${st.last_event_at ? `, ultimo alle ${new Date(st.last_event_at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : ""}.${st.last_error ? " " + esc(st.last_error) : ""}</div>
+      <p class="hint">Batti lo scontrino come sempre. Se il cliente tocca l'adesivo, o se batti il suo codice fiscale, Gatebill gli porta lo scontrino nell'app; se è un'azienda nasce la fattura con le righe e le aliquote dello scontrino.</p>
+      <div class="row"><button class="ghost" id="cicOff">Scollega</button></div>`;
+    $("#cicOff").onclick = async () => { if (!confirm("Scollegare Cassa in Cloud da Gatebill?")) return; await api("cic/disconnect", {}); loadCic(); };
+    return;
+  }
+  box.innerHTML = `<h2 style="font-size:16px">Cassa in Cloud</h2>
+    <p class="hint">Usi Cassa in Cloud (TeamSystem)? Collegala: ogni scontrino arriva a Gatebill da solo, con le righe e le aliquote vere, e non devi più scrivere l'importo. La chiave la crei tu nel portale Cassa in Cloud: Account → API → Nuova chiave (licenza Enterprise).</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>Chiave API di Cassa in Cloud</label><input id="cicKey" autocomplete="off" spellcheck="false" placeholder="incolla qui la chiave">
+    <div class="row"><button id="cicOn">Collega</button></div>`;
+  $("#cicOn").onclick = async () => {
+    const k = $("#cicKey").value.trim(); if (!k) return;
+    $("#cicOn").disabled = true; $("#cicOn").textContent = "Collego…";
+    const r = await api("cic/connect", { api_key: k });
+    loadCic(r.error || null);
   };
 }
 function alertMsg(m) { const c = view.querySelector(".card"); if (c) c.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(m)}</div>`); }
@@ -160,7 +216,7 @@ function viewSession(s, amount) {
   };
   timer = setTimeout(tick, 2000);
 }
-$("#exit").onclick = () => { if (!confirm("Togliere la chiave del negozio da questo dispositivo?")) return; key = null; merchant = null; store.set("gb_cassa_key", null); viewLogin(); };
+$("#exit").onclick = () => { if (!confirm("Togliere la chiave del negozio da questo dispositivo?")) return; clearTimeout(reqTimer); key = null; merchant = null; store.set("gb_cassa_key", null); viewLogin(); };
 
 (async () => {
   if (!key) return viewLogin();
