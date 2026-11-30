@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulatore Gatebill</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg">
+<!--
+  IL SIMULATORE (demo.html): tutto il giro, dal pagamento alla fattura, con il motore vero.
+  Di finto c'è solo la carta: nessun addebito, l'autorizzazione la scrive gatebill-demo al posto della banca.
+  Il resto è produzione: tocco sull'adesivo, abbinamento, numerazione, XML FatturaPA, copia di cortesia.
+  Riservato a chi sta in ops_users. L'esercente è dimostrativo: le sue fatture non vanno a SdI.
+-->
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--accent:#1f5f8b;--good:#1f7a5c;--good-bg:#e3f3ec;--bad:#b4232c;--bad-bg:#fbe4e6;--on-ink:#fff;--soft:#eef1f4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--bad:#f08a90;--bad-bg:#3a2226;--on-ink:#111519;--soft:#222a33;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+main{max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+header img{width:38px;height:38px;border-radius:10px}
+h1{font-size:24px;line-height:1.2;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.lead{color:var(--muted);margin:6px 0 18px;max-width:62ch}
+.lead b{color:var(--ink)}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:12px;display:grid;grid-template-columns:40px 1fr;gap:14px;transition:opacity .2s}
+.step.todo{opacity:.5}
+.num{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:var(--muted)}
+.step.on .num{border-color:var(--ink);color:var(--ink)}
+.step.done .num{border-color:var(--good);background:var(--good);color:#fff}
+h2{font-size:18px;margin:4px 0 2px}
+.who{color:var(--muted);font-size:14px;margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input.amt{width:130px;font:700 24px/1 inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-align:right}
+input.txt{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin:4px 0 8px}
+button{font:inherit;font-weight:600;border-radius:12px;padding:12px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.fact{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+.fact b{font-variant-numeric:tabular-nums}
+.ok{background:var(--good-bg);color:var(--good)}.err{background:var(--bad-bg);color:var(--bad)}
+.hint{color:var(--muted);font-size:13.5px;margin:8px 0 0}
+table{border-collapse:collapse;font-size:15px;margin-top:8px;width:100%;max-width:360px}
+td{padding:4px 0}td.r{text-align:right;font-variant-numeric:tabular-nums}tr.tot td{border-top:2px solid var(--ink);font-weight:700;padding-top:8px}
+pre{background:var(--soft);border-radius:10px;padding:12px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;max-height:340px;margin:10px 0 0;white-space:pre}
+a{color:var(--accent)}
+.clock{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+@media (max-width:520px){.step{grid-template-columns:1fr}.num{display:none}}
+</style></head>
+<body><main>
+<header><img src="icon.svg" alt=""><h1>Dal pagamento alla fattura, dal vivo</h1></header>
+<p class="lead">Quattro passi, con il motore vero di Gatebill. <b>Di simulato c'è solo la carta</b>: nessun addebito. Tutto il resto (l'autorizzazione che arriva dalla banca, il tocco sull'adesivo, l'abbinamento, la fattura elettronica) è il percorso di produzione.</p>
+<div id="view"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
+<script src="tap.js"></script>
+<script>
+(async () => {
+const SUPABASE_URL = "https://makvfibtygcgaboldnur.supabase.co", KEY = "sb_publishable_bl0nCFHXdm-EJoTlRHTTeA_Gpe03hIV", FN = `${SUPABASE_URL}/functions/v1/gatebill-demo`;
+const sb = window.supabase.createClient(SUPABASE_URL, KEY);
+const $ = (s) => document.querySelector(s), view = $("#view");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = (n) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(Number(n) || 0);
+const hms = (iso) => new Date(iso).toLocaleTimeString("it-IT");
+let session = (await sb.auth.getSession()).data.session;
+
+async function call(path, body) {
+  const s = (await sb.auth.getSession()).data.session;
+  const r = await fetch(`${FN}/${path}`, { method: "POST", headers: { "content-type": "application/json", apikey: KEY, Authorization: `Bearer ${s?.access_token ?? ""}` }, body: JSON.stringify(body ?? {}) });
+  return r.json().catch(() => ({ error: "Risposta non valida" }));
+}
+
+function viewLogin(msg) {
+  view.innerHTML = `<div class="step on" style="grid-template-columns:1fr"><div><h2>Accedi</h2><p class="who">Il simulatore è riservato a chi gestisce Gatebill.</p>
+    ${msg ? `<div class="fact err">${esc(msg)}</div>` : ""}
+    <label class="hint" for="em">Email</label><input class="txt" id="em" type="email" autocomplete="username">
+    <label class="hint" for="pw">Password</label><input class="txt" id="pw" type="password" autocomplete="current-password">
+    <div class="row"><button class="primary" id="go">Entra</button></div></div></div>`;
+  $("#go").onclick = async () => {
+    const { data, error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+    if (error) return viewLogin("Email o password non corrette");
+    session = data.session; start();
+  };
+}
+
+const state = { step: 1, pay: null, tap: null, t0: null };
+function cls(n) { return n < state.step ? "done" : n === state.step ? "on" : "todo"; }
+function render(err) {
+  const a = state.pay?.authorization, m = state.pay?.merchant ?? state.tap?.merchant, c = state.pay?.company ?? state.tap?.company, inv = state.tap?.invoice;
+  view.innerHTML = `
+  <section class="step ${cls(1)}"><div class="num">1</div><div>
+    <h2>Il cliente paga al POS del negozio</h2><p class="who">Il negozio incassa come sempre, sul suo terminale. Gatebill qui non c'entra e non tocca i soldi.</p>
+    ${state.step === 1 ? `<div class="row"><input class="amt" id="amt" inputmode="decimal" value="4,50" aria-label="Importo in euro"><button class="primary" id="pay">Avvicina la carta</button></div><p class="hint">Negozio: Bar Prova Gatebill, Cagliari (dimostrativo). Carta aziendale •••• 4242.</p>`
+      : `<div class="fact ok">Pagamento autorizzato: <b>${eur(a.amount)}</b> · carta •••• ${esc(a.card_last4)} · aut. ${esc(a.auth_code)} · ${hms(a.authorized_at)}</div>`}
+    ${err && state.step === 1 ? `<div class="fact err">${esc(err)}</div>` : ""}</div></section>
+
+  <section class="step ${cls(2)}"><div class="num">2</div><div>
+    <h2>La banca del cliente avvisa Gatebill</h2><p class="who">L'azienda ha collegato il suo conto: ogni autorizzazione della carta arriva a Gatebill in pochi secondi (Revolut) o minuti (altre banche).</p>
+    ${state.step >= 2 ? `<div class="fact">Autorizzazione ricevuta per <b>${esc(c.name)}</b>: ${eur(a.amount)} presso «${esc(a.merchant_name)}», categoria ${esc(a.merchant_mcc)} (bar e ristoranti). Gatebill sa <b>chi</b> ha pagato e <b>quanto</b>; non sa ancora che il cliente vuole la fattura da questo negozio.</div>` : ""}</div></section>
+
+  <section class="step ${cls(3)}"><div class="num">3</div><div>
+    <h2>Il cliente appoggia il telefono sull'adesivo</h2><p class="who">Accanto al POS c'è l'adesivo Gatebill del negozio (NFC + QR). Un tocco dice «ho pagato qui, la fattura va alla mia azienda».</p>
+    ${state.step === 3 ? `<div class="row"><div style="width:92px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff">${window.Gatebill ? Gatebill.qrSvg("https://app.gatebill.it/#/m/" + (m?.code ?? ""), 92) : ""}</div><button class="primary" id="tap">Appoggia il telefono</button></div><p class="hint">Dal vero è il telefono del cliente ad aprire la app; qui il tocco lo fa questa pagina, per conto dell'azienda di prova.</p>` : ""}
+    ${state.step > 3 ? `<div class="fact ok">Tocco registrato alle ${hms(state.tap.tap.tapped_at)}: stesso cliente, stesso negozio, stessi minuti dell'autorizzazione. Abbinati.</div>` : ""}
+    ${err && state.step === 3 ? `<div class="fact err">${esc(err)}</div>` : ""}</div></section>
+
+  <section class="step ${cls(4)}"><div class="num">4</div><div>
+    <h2>La fattura nasce da sola</h2><p class="who">Gatebill la emette per conto del negozio (mandato), intestata all'azienda, e la mette già abbinata alla spesa. Nessuno ha compilato niente.</p>
+    ${inv ? `<div class="fact"><b>Fattura n. ${esc(inv.number)}</b> del ${inv.doc_date.split("-").reverse().join("/")} · da ${esc(m.name)} a ${esc(c.name)}
+      <table><tr><td>${esc(inv.description)}</td><td class="r">${eur(inv.net_amount)}</td></tr><tr><td>IVA ${Number(inv.vat_rate)}%</td><td class="r">${eur(inv.vat_amount)}</td></tr><tr class="tot"><td>Totale (pagato con carta)</td><td class="r">${eur(inv.gross_amount)}</td></tr></table></div>
+      <div class="row" style="margin-top:10px"><a href="${esc(state.tap.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a><button id="xml">Vedi il file XML</button><button id="again">Ricomincia</button></div>
+      <p class="hint"><span class="clock">Dal pagamento alla fattura: ${((state.t1 - state.t0) / 1000).toFixed(1)} secondi.</span> Questa è una fattura di prova: l'esercente è dimostrativo e non viene trasmessa. Con un negozio vero, a questo punto parte verso il Sistema di Interscambio e arriva nel cassetto fiscale dell'azienda; l'IVA di ${eur(inv.vat_amount)} diventa detraibile.</p>
+      <pre id="xmlbox" hidden></pre>` : ""}</div></section>`;
+  const pay = $("#pay"), tap = $("#tap");
+  if (pay) { $("#amt").onkeydown = (e) => { if (e.key === "Enter") pay.click(); };
+    pay.onclick = async () => { pay.disabled = true; pay.textContent = "Autorizzo…"; state.t0 = Date.now(); const r = await call("pay", { amount: $("#amt").value }); if (r.error) return render(r.error); state.pay = r; state.step = 2; render(); setTimeout(() => { state.step = 3; render(); }, 1200); }; }
+  if (tap) tap.onclick = async () => { tap.disabled = true; tap.textContent = "Abbino…"; const r = await call("tap"); if (r.error || !r.ok) return render(r.error || `Il tocco non ha trovato il pagamento (${r.tap?.status ?? "?"}): riprova dal passo 1.`); state.tap = r; state.t1 = Date.now(); state.step = 5; render(); };
+  if ($("#xml")) $("#xml").onclick = () => { const b = $("#xmlbox"); b.hidden = !b.hidden; b.textContent = state.tap.invoice.xml; };
+  if ($("#again")) $("#again").onclick = () => { state.step = 1; state.pay = state.tap = null; render(); };
+}
+function start() { state.step = 1; render(); }
+if (!session) viewLogin(); else start();
+})();
+</script>
+</body></html>
