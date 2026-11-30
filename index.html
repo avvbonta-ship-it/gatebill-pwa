@@ -172,7 +172,8 @@ async function boot() {
 
 async function loadTenants() {
   await sb.rpc("claim_memberships");
-  const { data, error } = await sb.from("tenant_members").select("role, tenants(id, name, piva, pilot, kind)").order("created_at");
+  // Solo le proprie appartenenze: chi è membro vede anche le righe dei colleghi, e senza filtro la stessa azienda comparirebbe più volte.
+  const { data, error } = await sb.from("tenant_members").select("role, tenants(id, name, piva, pilot, kind)").eq("user_id", session.user.id).order("created_at");
   if (error) throw error;
   tenants = (data ?? []).map((m) => ({ ...m.tenants, role: m.role }));
   const saved = store.get("gb.tenant");
