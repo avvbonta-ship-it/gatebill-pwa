@@ -94,7 +94,8 @@ if (TP) {
 
 async function call(path, body) {
   const s = (await sb.auth.getSession()).data.session;
-  const r = await fetch(`${FN}/${path}`, { method: "POST", headers: { "content-type": "application/json", apikey: KEY, Authorization: `Bearer ${s?.access_token ?? ""}` }, body: JSON.stringify(body ?? {}) });
+  const r = await fetch(`${FN}/${path}`, { method: "POST", headers: { "content-type": "application/json", apikey: KEY, ...(s?.access_token ? { Authorization: `Bearer ${s.access_token}` } : {}) }, body: JSON.stringify(body ?? {}) });
+  if (r.status === 401) { viewLogin("Per usare il simulatore serve l'accesso."); return { error: "Accesso richiesto", login: true }; }
   return r.json().catch(() => ({ error: "Risposta non valida" }));
 }
 
@@ -136,18 +137,18 @@ function render(err) {
     <h2>La fattura nasce da sola</h2><p class="who">Gatebill la emette per conto del ${SELLER} (mandato), intestata all'azienda, e la mette già abbinata alla spesa. Nessuno ha compilato niente.</p>
     ${inv ? `<div class="fact"><b>Fattura n. ${esc(inv.number)}</b> del ${inv.doc_date.split("-").reverse().join("/")} · da ${esc(m.name)} a ${esc(c.name)}
       <table><tr><td>${esc(inv.description)}</td><td class="r">${eur(inv.net_amount)}</td></tr><tr><td>IVA ${Number(inv.vat_rate)}%</td><td class="r">${eur(inv.vat_amount)}</td></tr><tr class="tot"><td>Totale (pagato con carta)</td><td class="r">${eur(inv.gross_amount)}</td></tr></table></div>
-      <div class="row" style="margin-top:10px"><a href="${esc(state.tap.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a><button id="xml">Vedi il file XML</button><a href="./" target="_blank" rel="noopener"><button>Guarda il mese dell'azienda</button></a><button id="again">Ricomincia</button></div>
+      <div class="row" style="margin-top:10px"><a href="${esc(state.tap.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a><button id="xml">Vedi il file XML</button>${session ? `<a href="./" target="_blank" rel="noopener"><button>Guarda il mese dell'azienda</button></a>` : ""}<button id="again">Ricomincia</button></div>
       <p class="hint"><span class="clock">Dal pagamento alla fattura: ${((state.t1 - state.t0) / 1000).toFixed(1)} secondi.</span> Questa è una fattura di prova: l'esercente è dimostrativo e non viene trasmessa. Con un ${SELLER} vero, a questo punto parte verso il Sistema di Interscambio e arriva nel cassetto fiscale dell'azienda; l'IVA di ${eur(inv.vat_amount)} diventa detraibile.</p>
       <pre id="xmlbox" hidden></pre>` : ""}</div></section>`;
   const pay = $("#pay"), tap = $("#tap");
   if (pay) { $("#amt").onkeydown = (e) => { if (e.key === "Enter") pay.click(); };
-    pay.onclick = async () => { pay.disabled = true; pay.textContent = "Autorizzo…"; state.t0 = Date.now(); const r = await call("pay", { amount: $("#amt").value, scene: SCENE }); if (r.error) return render(r.error); state.pay = r; state.step = 2; render(); setTimeout(() => { state.step = 3; render(); }, 1200); }; }
-  if (tap) tap.onclick = async () => { tap.disabled = true; tap.textContent = "Abbino…"; const r = await call("tap", { scene: SCENE }); if (r.error || !r.ok) return render(r.error || `Il tocco non ha trovato il pagamento (${r.tap?.status ?? "?"}): riprova dal passo 1.`); state.tap = r; state.t1 = Date.now(); state.step = 5; render(); };
+    pay.onclick = async () => { pay.disabled = true; pay.textContent = "Autorizzo…"; state.t0 = Date.now(); const r = await call("pay", { amount: $("#amt").value, scene: SCENE }); if (r.login) return; if (r.error) return render(r.error); state.pay = r; state.step = 2; render(); setTimeout(() => { state.step = 3; render(); }, 1200); }; }
+  if (tap) tap.onclick = async () => { tap.disabled = true; tap.textContent = "Abbino…"; const r = await call("tap", { scene: SCENE }); if (r.login) return; if (r.error || !r.ok) return render(r.error || `Il tocco non ha trovato il pagamento (${r.tap?.status ?? "?"}): riprova dal passo 1.`); state.tap = r; state.t1 = Date.now(); state.step = 5; render(); };
   if ($("#xml")) $("#xml").onclick = () => { const b = $("#xmlbox"); b.hidden = !b.hidden; b.textContent = state.tap.invoice.xml; };
   if ($("#again")) $("#again").onclick = () => { state.step = 1; state.pay = state.tap = null; render(); };
 }
 function start() { state.step = 1; render(); }
-if (!session) viewLogin(); else start();
+start();   // senza accesso la pagina prova comunque: se il simulatore è riservato, la funzione risponde 401 e compare l'accesso
 })();
 </script>
 </body></html>
