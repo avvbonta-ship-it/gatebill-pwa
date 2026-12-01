@@ -94,6 +94,7 @@ td.date{white-space:nowrap;color:var(--muted)}
   </div>
   <nav id="nav" hidden>
     <a href="#/mese" data-co>Mese</a>
+    <a href="#/cartelle" data-co>Progetti e trasferte</a>
     <a href="#/eccezioni" data-co>Eccezioni<span class="n" id="excN"></span></a>
     <a href="#/documenti">Documenti</a>
     <a href="#/tocchi">Tocchi</a>
@@ -325,10 +326,11 @@ async function viewMonth() {
   $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
-  const [{ data: rows, error }, { data: met }] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, status, kind, in_network, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+  const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
       .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
     sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
+    loadFolders(),
   ]);
   if (error) { main.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(error.message)}</div>`); return; }
   const m = met ?? {};
@@ -340,18 +342,161 @@ async function viewMonth() {
     <div class="tile warn"><b>${m.exceptions_open ?? 0}</b><small>Eccezioni aperte</small></div>
     <div class="tile"><b>${m.in_network ?? 0}</b><small>In rete Telepass</small></div>`;
   if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Nessun movimento in questo mese. Carica un estratto da «Importa».</div>`; return; }
-  $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th class="num">Importo</th><th>Documento</th><th>Stato</th></tr></thead><tbody>${rows.map((t) => {
+  $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th class="num">Importo</th><th>Documento</th><th>Stato</th><th>Cartella</th></tr></thead><tbody>${rows.map((t) => {
     const mt = (t.matches ?? [])[0]; const d = mt?.document;
     const doc = d ? `<a href="#/doc/${d.id}" title="Apri il documento">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · da confermare" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Quello che la banca sa di questo pagamento" class="sub">${t.tipo === "transfer" ? "Contabile bonifico" : t.tipo && t.tipo.startsWith("card_") ? "Ricevuta di pagamento" : "Movimento"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· manca il documento fiscale</span>`}`;
     const chip = t.in_network ? `<span class="chip rete">In rete · documentata alla fonte</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${STATUS[t.status] ?? t.status}</span>`;
-    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td></tr>`;
+    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
+  wireFolderCells($("#table"), folders, () => viewMonth());
 
   $("#export").onclick = () => {
     const lines = [["data", "movimento", "esercente", "importo", "valuta", "documento", "fornitore", "data documento", "iva", "stato"].join(";")];
     for (const t of rows) { const d = (t.matches ?? [])[0]?.document; lines.push([t.booking_date, t.raw_description, t.merchant?.canonical_name ?? t.counterparty_name ?? "", String(t.amount).replace(".", ","), t.currency, d ? (d.kind === "receipt" ? "scontrino" : d.number ?? "fattura") : "", d?.supplier_name ?? "", d?.doc_date ?? "", d?.vat_amount != null ? String(d.vat_amount).replace(".", ",") : "", t.in_network ? "in rete" : t.kind ? (KIND[t.kind] ?? t.kind) : STATUS[t.status]].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); }
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + lines.join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `gatebill-${ym}.csv`; a.click();
+  };
+}
+
+// ------------------------------------------------------------------ progetti e trasferte
+// Una cartella raccoglie i movimenti di un progetto (cantiere, commessa, cliente) o di una trasferta.
+// Regola automatica: «chi ha pagato e quando» (persona = titolare della carta, dal… al…).
+// Spostare a mano un movimento vince sulla regola (folder_manual).
+const FKIND = { project: "Progetto", trip: "Trasferta" };
+const CATEGORY_LABEL = { toll: "Pedaggi e servizi Telepass", parking: "Parcheggi", fuel: "Carburante", restaurant: "Pasti", hotel: "Alberghi", rail: "Treni e taxi", taxi: "Taxi", car_sharing: "Noleggi e car sharing", flight: "Voli", retail: "Acquisti", software: "Software e online", telco: "Telefonia" };
+async function loadFolders() {
+  const { data } = await sb.from("folders").select("id, kind, code, name, client, person, date_from, date_to, budget, notes, closed, created_at").eq("tenant_id", tenant.id).order("created_at", { ascending: false });
+  return data ?? [];
+}
+function folderChip(folders, id) {
+  const f = folders.find((x) => x.id === id);
+  return f ? `<a class="chip ${f.kind === "trip" ? "rete" : "closed"}" href="#/cartella/${f.id}" title="${FKIND[f.kind]}">${esc(f.code ? f.code + " · " : "")}${esc(f.name.length > 26 ? f.name.slice(0, 25) + "…" : f.name)}</a> <button class="sub fmove" title="Sposta" style="border:0;background:none;padding:0 2px;cursor:pointer">✎</button>`
+    : (folders.length ? `<button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Assegna</button>` : `<span class="sub">—</span>`);
+}
+function folderOptions(folders, cur) {
+  const group = (k) => folders.filter((f) => f.kind === k && !f.closed).map((f) => `<option value="${f.id}" ${f.id === cur ? "selected" : ""}>${esc(f.code ? f.code + " · " : "")}${esc(f.name)}</option>`).join("");
+  return `<option value="">Nessuna cartella</option><optgroup label="Progetti">${group("project")}</optgroup><optgroup label="Trasferte">${group("trip")}</optgroup>`;
+}
+function wireFolderCells(root, folders, after) {
+  root.onclick = async (e) => {
+    const b = e.target.closest(".fmove"); if (!b) return;
+    const cell = b.closest(".fcell");
+    cell.innerHTML = `<select class="fsel" style="max-width:220px">${folderOptions(folders, cell.dataset.f)}</select>`;
+    const sel = $(".fsel", cell); sel.focus();
+    sel.onchange = async () => {
+      const { error } = await sb.from("transactions").update({ folder_id: sel.value || null, folder_manual: true }).eq("id", cell.dataset.t);
+      if (error) return toast(error.message);
+      toast(sel.value ? "Spostato nella cartella" : "Tolto dalla cartella"); after();
+    };
+  };
+}
+function folderTotals(txs) {
+  const docOf = (t) => (t.matches ?? []).find((m) => m.status === "auto" || m.status === "confirmed")?.document;
+  const out = txs.filter((t) => Number(t.amount) < 0);
+  const tot = out.reduce((a, t) => a - Number(t.amount), 0);
+  const withDoc = out.filter((t) => docOf(t) || t.in_network || t.kind).length;
+  const vat = out.reduce((a, t) => a + Number(docOf(t)?.vat_amount ?? 0), 0);
+  return { n: out.length, tot, withDoc, missing: out.length - withDoc, vat };
+}
+async function viewFolders() {
+  main.innerHTML = `<h1>Progetti e trasferte</h1>
+    <p class="lead">Ogni spesa nella cartella giusta, da sola: per una trasferta basta dire chi viaggia e in che giorni, e tutti i pagamenti della sua carta in quei giorni ci entrano. Per un progetto puoi fare lo stesso, oppure spostare le spese a mano dal Mese.</p>
+    <div class="row" style="margin-bottom:12px"><button class="primary" id="newT">Nuova trasferta</button><button id="newP">Nuovo progetto</button></div>
+    <div id="form"></div><div id="list"><div class="empty">Caricamento…</div></div>`;
+  const [folders, { data: txs, error }, { data: holders }] = await Promise.all([
+    loadFolders(),
+    sb.from("transactions").select("id, amount, folder_id, in_network, kind, matches(status, document:documents(id, vat_amount))").eq("tenant_id", tenant.id).not("folder_id", "is", null).limit(5000),
+    sb.from("transactions").select("card_holder").eq("tenant_id", tenant.id).not("card_holder", "is", null).limit(5000),
+  ]);
+  if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const people = [...new Set((holders ?? []).map((h) => h.card_holder))].sort();
+  $("#newT").onclick = () => folderForm("trip", people);
+  $("#newP").onclick = () => folderForm("project", people);
+  if (!folders.length) { $("#list").innerHTML = `<div class="empty">Nessuna cartella ancora. Crea una trasferta: chi viaggia e dal… al…, e le spese arrivano da sole.</div>`; return; }
+  const card = (f) => {
+    const s = folderTotals((txs ?? []).filter((t) => t.folder_id === f.id));
+    const when = f.date_from ? `${dmy(f.date_from)}${f.date_to && f.date_to !== f.date_from ? " – " + dmy(f.date_to) : ""}` : "";
+    return `<a class="tile" href="#/cartella/${f.id}" style="text-decoration:none;color:inherit;${f.closed ? "opacity:.6" : ""}">
+      <small>${esc([f.code, f.client, f.person, when].filter(Boolean).join(" · "))}${f.closed ? " · chiusa" : ""}</small>
+      <span style="display:block;font-weight:600;margin:4px 0 6px">${esc(f.name)}</span>
+      <b>${eur(s.tot)}</b><small>${s.n} spese · ${s.missing ? `<span style="color:var(--warn)">${s.missing} senza documento</span>` : "tutte documentate"}</small>
+      ${f.budget ? `<small>${Math.round(s.tot / Number(f.budget) * 100)}% del budget di ${eur(f.budget)}</small>` : ""}</a>`;
+  };
+  const sec = (k, title) => { const l = folders.filter((f) => f.kind === k); return l.length ? `<h2>${title}</h2><div class="tiles">${l.map(card).join("")}</div>` : ""; };
+  $("#list").innerHTML = sec("trip", "Trasferte") + sec("project", "Progetti");
+}
+function folderForm(kind, people, f = null) {
+  const box = $("#form");
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Modifica" : kind === "trip" ? "Nuova trasferta" : "Nuovo progetto"}</h2>
+    <label>Nome</label><input type="text" id="f_name" style="width:100%" value="${esc(f?.name ?? "")}" placeholder="${kind === "trip" ? "es. Bologna, cliente Alfa" : "es. Cantiere via Roma 12"}">
+    <div class="row" style="margin-top:4px">
+      <div><label>Codice (facoltativo)</label><input type="text" id="f_code" value="${esc(f?.code ?? "")}" placeholder="${kind === "trip" ? "T-01" : "P-104"}" style="width:110px"></div>
+      ${kind === "project" ? `<div><label>Cliente (facoltativo)</label><input type="text" id="f_client" value="${esc(f?.client ?? "")}"></div><div><label>Budget € (facoltativo)</label><input type="number" id="f_budget" min="0" step="1" value="${f?.budget ?? ""}" style="width:130px"></div>` : ""}
+    </div>
+    <div class="row" style="margin-top:4px">
+      <div><label>${kind === "trip" ? "Chi viaggia (titolare della carta)" : "Responsabile (facoltativo)"}</label><input type="text" id="f_person" list="f_people" value="${esc(f?.person ?? "")}"><datalist id="f_people">${people.map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div>
+      <div><label>Dal</label><input type="date" id="f_from" value="${f?.date_from ?? ""}"></div>
+      <div><label>Al</label><input type="date" id="f_to" value="${f?.date_to ?? ""}"></div>
+    </div>
+    <p class="hint">Con persona e date, i pagamenti della sua carta in quei giorni entrano da soli, anche quelli che arriveranno.${kind === "project" ? " Senza, sposti le spese a mano dal Mese." : ""}</p>
+    <div class="row"><button class="primary" id="f_save">${f ? "Salva" : "Crea"}</button><button id="f_cancel">Annulla</button></div></div>`;
+  $("#f_cancel").onclick = () => { box.innerHTML = ""; };
+  $("#f_save").onclick = async () => {
+    const v = (id) => ($(id)?.value ?? "").trim() || null;
+    const row = { tenant_id: tenant.id, kind, name: v("#f_name"), code: v("#f_code"), client: v("#f_client"), person: v("#f_person"), date_from: v("#f_from"), date_to: v("#f_to") || v("#f_from"), budget: v("#f_budget") ? Number(v("#f_budget")) : null };
+    if (!row.name) return toast("Serve un nome");
+    if (kind === "trip" && (!row.person || !row.date_from)) return toast("Per una trasferta servono chi viaggia e la data di partenza");
+    $("#f_save").disabled = true;
+    const q = f ? sb.from("folders").update(row).eq("id", f.id).select("id").single() : sb.from("folders").insert(row).select("id").single();
+    const { data, error } = await q;
+    if (error) { $("#f_save").disabled = false; return toast(error.message); }
+    location.hash = `#/cartella/${data.id}`; if (f) viewFolder(data.id);
+  };
+}
+async function viewFolder(id) {
+  main.innerHTML = `<div class="empty">Caricamento…</div>`;
+  const [{ data: f, error }, { data: txs }, { data: holders }] = await Promise.all([
+    sb.from("folders").select("*").eq("id", id).maybeSingle(),
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, in_network, kind, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+      .eq("folder_id", id).in("matches.status", ["auto", "confirmed"]).order("booking_date").limit(2000),
+    sb.from("transactions").select("card_holder").eq("tenant_id", tenant.id).not("card_holder", "is", null).limit(5000),
+  ]);
+  if (error || !f) { main.innerHTML = `<div class="msg err">${esc(error?.message ?? "Cartella non trovata")}</div>`; return; }
+  const s = folderTotals(txs ?? []);
+  const when = f.date_from ? `${dmy(f.date_from)}${f.date_to && f.date_to !== f.date_from ? " – " + dmy(f.date_to) : ""}` : "";
+  const byCat = {}; (txs ?? []).filter((t) => Number(t.amount) < 0).forEach((t) => { const k = CATEGORY_LABEL[t.merchant?.category] ?? "Altro"; byCat[k] = (byCat[k] ?? 0) - Number(t.amount); });
+  main.innerHTML = `<p><a href="#/cartelle">← Progetti e trasferte</a></p>
+    <h1>${esc(f.code ? f.code + " · " : "")}${esc(f.name)}</h1>
+    <p class="lead">${FKIND[f.kind]}${f.client ? " · cliente " + esc(f.client) : ""}${f.person ? " · " + esc(f.person) : ""}${when ? " · " + when : ""}${f.closed ? " · chiusa" : ""}</p>
+    <div class="tiles">
+      <div class="tile"><b>${eur(s.tot)}</b><small>Totale spese</small></div>
+      <div class="tile good"><b>${s.withDoc}/${s.n}</b><small>Con documento</small></div>
+      <div class="tile"><b>${eur(s.vat)}</b><small>IVA documentata</small></div>
+      ${f.budget ? `<div class="tile ${s.tot > Number(f.budget) ? "warn" : ""}"><b>${Math.round(s.tot / Number(f.budget) * 100)}%</b><small>del budget di ${eur(f.budget)}</small></div>` : ""}
+    </div>
+    <div class="row" style="margin-bottom:12px"><button id="edit">Modifica</button><button id="csv">Esporta CSV</button><button id="close">${f.closed ? "Riapri" : "Chiudi la cartella"}</button><button class="danger" id="del">Elimina</button></div>
+    <div id="form"></div>
+    ${(txs ?? []).length ? `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th>Chi</th><th class="num">Importo</th><th>Documento</th><th></th></tr></thead><tbody>${txs.map((t) => {
+      const d = (t.matches ?? [])[0]?.document;
+      const doc = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a>` : t.in_network ? `<span class="chip rete">In rete</span>` : `<a href="#/pag/${t.id}" class="sub">manca il documento</a>`;
+      return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}</td><td>${esc(t.card_holder ?? "")}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td class="fcell" data-t="${t.id}" data-f="${id}"><button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Sposta</button></td></tr>`;
+    }).join("")}</tbody></table></div>` : `<div class="empty">Nessuna spesa in questa cartella. ${f.person && f.date_from ? "Entreranno da sole quando arrivano i pagamenti della carta di " + esc(f.person) + " in quei giorni." : "Spostale dal Mese con «Assegna»."}</div>`}
+    ${Object.keys(byCat).length ? `<h2>Per categoria</h2><div class="card"><table style="min-width:0"><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  const folders = await loadFolders();
+  wireFolderCells(main.querySelector("tbody") ?? document.createElement("div"), folders, () => viewFolder(id));
+  const people = [...new Set((holders ?? []).map((h) => h.card_holder))].sort();
+  $("#edit").onclick = () => folderForm(f.kind, people, f);
+  $("#close").onclick = async () => { const { error } = await sb.from("folders").update({ closed: !f.closed }).eq("id", id); if (error) return toast(error.message); toast(f.closed ? "Cartella riaperta" : "Cartella chiusa: non raccoglie più spese nuove"); viewFolder(id); };
+  $("#del").onclick = async () => {
+    const b = $("#del");
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Conferma: elimina la cartella (le spese restano nel Mese)"; return; }
+    const { error } = await sb.from("folders").delete().eq("id", id); if (error) return toast(error.message);
+    toast("Cartella eliminata"); location.hash = "#/cartelle";
+  };
+  $("#csv").onclick = () => {
+    const lines = [["data", "movimento", "esercente", "chi", "importo", "valuta", "documento", "iva", "cartella"].join(";")];
+    for (const t of txs ?? []) { const d = (t.matches ?? [])[0]?.document; lines.push([t.booking_date, t.raw_description, t.merchant?.canonical_name ?? t.counterparty_name ?? "", t.card_holder ?? "", String(t.amount).replace(".", ","), t.currency, d ? (d.number ?? d.kind) : "", d?.vat_amount != null ? String(d.vat_amount).replace(".", ",") : "", (f.code ? f.code + " " : "") + f.name].map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + lines.join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `gatebill-${(f.code || f.name).replace(/[^A-Za-z0-9-]+/g, "-")}.csv`; a.click();
   };
 }
 
@@ -711,7 +856,7 @@ async function route() {
     if (!tenant) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore.</div>`; return; }
   }
   if (claim) return viewClaim(claim[1]);
-  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", h.startsWith(a.getAttribute("href"))));
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (h.startsWith("#/cartella/") ? "#/cartelle" : h).startsWith(a.getAttribute("href"))));
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });   // un privato non ha mese, eccezioni, import
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   if (h.startsWith("#/tocchi")) return viewTaps();
@@ -726,6 +871,9 @@ async function route() {
   const pag = /^#\/pag\/([0-9a-f-]{36})$/.exec(h);
   if (pag) return viewDoc(pag[1], "payment");
   if (h.startsWith("#/eccezioni")) return viewExceptions();
+  if (h.startsWith("#/cartelle")) return viewFolders();
+  const cart = /^#\/cartella\/([0-9a-f-]{36})$/.exec(h);
+  if (cart) return viewFolder(cart[1]);
   if (h.startsWith("#/importa")) return viewImport();
   if (h.startsWith("#/metriche")) return viewMetrics();
   if (h.startsWith("#/impostazioni")) return viewSettings();
