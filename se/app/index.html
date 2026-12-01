@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Gatebill – Nordlund Bygg AB (demo)</title>
+<link rel="icon" href="../../icon.svg">
+<!--
+  Sweden demo of the Gatebill app, for Fortnox. Same interface as app.gatebill.it, English, demo data only.
+  Nothing here talks to a server: the month, documents and vouchers are fixed sample data.
+  The live matching engine is shown in ../ (the simulator).
+-->
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--accent:#1f5f8b;--good:#1f7a5c;--good-bg:#e3f3ec;--warn:#a6650a;--warn-bg:#fbf0dc;--neutral:#eef1f4;--on-ink:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e3a85c;--warn-bg:#38301d;--neutral:#232b34;--on-ink:#111519;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e3a85c;--warn-bg:#38301d;--neutral:#232b34;--on-ink:#111519;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;gap:12px;padding:10px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));max-width:1100px;margin:0 auto}
+.bar img{width:28px;height:28px;border-radius:7px}
+.bar .brand{font-weight:700;letter-spacing:-.01em;font-size:17px}
+.bar .co{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bar .spacer{flex:1}
+.bar .demo{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1100px;margin:0 auto;padding:0 8px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{padding:10px 12px;color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-weight:500}
+nav a.on{color:var(--ink);border-bottom-color:var(--ink)}
+nav .n{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:600;margin-left:4px;text-align:center}
+main{max-width:1100px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-right)) 64px max(14px,env(safe-area-inset-left))}
+h1{font-size:22px;margin:4px 0 6px;letter-spacing:-.01em}
+h2{font-size:16px;margin:18px 0 8px}
+p.lead{color:var(--muted);margin:0 0 14px;max-width:72ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font-size:22px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.tile.good b{color:var(--good)} .tile.warn b{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;cursor:pointer;color:var(--ink)}
+button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+button.good{background:var(--good);color:var(--on-ink);border-color:var(--good)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.scroller{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%}
+.scroller table{min-width:760px}
+th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.date{white-space:nowrap;color:var(--muted)}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--neutral)}
+.sub{display:block;color:var(--muted);font-size:12.5px}
+.chip{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.chip.ok{background:var(--good-bg);color:var(--good)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.n{background:var(--neutral);color:var(--muted)}
+.grid2>*{min-width:0}
+.tw{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:820px){.grid2{grid-template-columns:1fr}}
+.receipt{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--neutral);border-radius:10px;padding:14px 16px;overflow-x:auto}
+.receipt .c{text-align:center}
+.receipt .r{display:flex;justify-content:space-between;gap:12px}
+.receipt hr{border:0;border-top:1px dashed var(--muted);margin:6px 0}
+.inv{border:1px solid var(--line);border-radius:10px;padding:16px;font-size:14px}
+.inv .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.inv h3{margin:0;font-size:18px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:14px;font-variant-numeric:tabular-nums;margin:0}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.evid{list-style:none;padding:0;margin:8px 0 0}
+.evid li{display:flex;gap:8px;padding:3px 0}
+.evid li::before{content:"✓";color:var(--good);font-weight:700}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:14px}
+.msg.ok{background:var(--good-bg);color:var(--good)} .msg.info{background:var(--neutral);color:var(--muted)} .msg.warn{background:var(--warn-bg);color:var(--warn)}
+.empty{color:var(--muted);padding:18px;border:1px dashed var(--line);border-radius:12px;background:var(--card)}
+.ex{border-left:4px solid var(--warn)}
+.ex h3{margin:0 0 4px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 14px;border-radius:8px;font-size:14px;z-index:20;max-width:92vw}
+@media (max-width:520px){.tw td,.tw th{padding:6px 3px;font-size:12.5px}.card{padding:12px}}
+.foot{color:var(--muted);font-size:12.5px;margin-top:24px;max-width:80ch}
+@media (max-width:640px){.bar .brand{display:none}.bar .demo{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <img src="../../icon-192.png" alt="">
+    <span class="brand">Gatebill</span>
+    <span class="co" title="Company">Nordlund Bygg AB (demo) · 559999-0001</span>
+    <span class="spacer"></span>
+    <span class="demo">Demo data</span>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#month" data-v="month">Month</a>
+    <a href="#documents" data-v="documents">Receipts &amp; invoices</a>
+    <a href="#exceptions" data-v="exceptions">To check<span class="n" id="exN"></span></a>
+    <a href="#fortnox" data-v="fortnox">Fortnox</a>
+    <a href="../">Live demo</a>
+  </nav>
+</header>
+<main id="main"></main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- demo data (November 2026, SEK)
+// how: till = receipt from the merchant's certified cash register, matched to the card authorisation
+//      print = learned card fingerprint, no comparison needed
+//      tap   = employee tapped the Gatebill sticker at the counter, closed by the card authorisation
+//      onbehalf = above 4 000 SEK: full invoice issued in the seller's name, on its behalf
+//      supplier = supplier e-invoice already in Fortnox, matched to the bank debit
+const HOW = {
+  till: "Till receipt + card",
+  print: "Known card",
+  tap: "Sticker tap + card",
+  onbehalf: "Invoice on seller’s behalf",
+  supplier: "Supplier e-invoice",
+};
+const T = [
+  { id: "t16", d: "2026-11-28", desc: "JARNHANDELN HORNSTU", m: "Järnhandeln Hornstull AB", org: "559999-0002", city: "Stockholm", who: "Sara L.", card: "4821", amt: 1487.00, vat: 25, acc: ["5410", "Förbrukningsinventarier"], how: "till", doc: "kvitto", no: "000873", lines: [["Skruvdragare 18V", 1199.00], ["Bits-sats 32 delar", 129.00], ["Träskruv 5x50, 200 st", 159.00]], dt: 3, auth: "482913", ver: 214 },
+  { id: "t15", d: "2026-11-27", desc: "SODRA MASKINUTHYRN", m: "Södra Maskinuthyrning AB", org: "559999-0003", city: "Stockholm", who: "Johan E.", card: "1907", amt: 6240.00, vat: 25, acc: ["5220", "Hyra av inventarier och verktyg"], how: "onbehalf", doc: "faktura", no: "GB-SE-00041", lines: [["Hyra minigrävare, 2 dagar", 5200.00], ["Transport t/r", 1040.00]], dt: 4, auth: "730144", ver: 213, rno: "002216" },
+  { id: "t14", d: "2026-11-27", desc: "CIRCLE K LILJEHOLMEN", m: "Circle K Liljeholmen", org: "559999-0011", city: "Stockholm", who: "Johan E.", card: "1907", amt: 892.40, vat: 25, acc: ["5611", "Drivmedel för personbilar"], how: "print", doc: "kvitto", no: "118402", lines: [["Diesel 41,32 l", 892.40]], dt: 2, auth: "650021", ver: 212 },
+  { id: "t13", d: "2026-11-26", desc: "SJ AB", m: "SJ AB", org: "559999-0012", city: "Stockholm", who: "Amir K.", card: "3312", amt: 1195.00, vat: 6, acc: ["5810", "Biljetter"], how: "till", doc: "kvitto", no: "SJ-7Q4KD2", lines: [["Stockholm C – Göteborg C t/r, 2. klass", 1195.00]], dt: 6, auth: "118573", ver: 211 },
+  { id: "t12", d: "2026-11-25", desc: "CLARION POST GBG", m: "Clarion Hotel Post (demo)", org: "559999-0013", city: "Göteborg", who: "Amir K.", card: "3312", amt: 1690.00, vat: 12, acc: ["5831", "Kost och logi i Sverige"], how: "till", doc: "kvitto", no: "H-55120", lines: [["Logi 1 natt, enkelrum", 1690.00]], dt: 9, auth: "402276", ver: 210 },
+  { id: "t11", d: "2026-11-25", desc: "TAXI GBG 1234", m: "Taxi Göteborg (demo)", org: "559999-0014", city: "Göteborg", who: "Amir K.", card: "3312", amt: 389.00, vat: 6, acc: ["5800", "Resekostnader"], how: "tap", doc: "kvitto", no: "T-88301", lines: [["Resa Centralen – Lindholmen", 389.00]], dt: 41, auth: "993104", ver: 209 },
+  { id: "t10", d: "2026-11-24", desc: "EASYPARK*PARKING", m: "EasyPark (demo)", org: "559999-0015", city: "Stockholm", who: "Sara L.", card: "4821", amt: 64.00, vat: 25, acc: ["5619", "Övriga personbilskostnader"], how: null, doc: null, ver: null },
+  { id: "t09", d: "2026-11-22", desc: "BAUHAUS BARKARBY", m: "Bauhaus Barkarby (demo)", org: "559999-0016", city: "Järfälla", who: "Sara L.", card: "4821", amt: 3214.50, vat: 25, acc: ["5460", "Förbrukningsmaterial"], how: "print", doc: "kvitto", no: "702219", lines: [["Gipsskiva 13 mm, 20 st", 2390.00], ["Skruv gips 3,9x35", 289.00], ["Spackel 10 l", 535.50]], dt: 2, auth: "220981", ver: 208 },
+  { id: "t08", d: "2026-11-21", desc: "CLAS OHLSON SODERMAL", m: "Clas Ohlson Södermalm (demo)", org: "559999-0017", city: "Stockholm", who: "Johan E.", card: "1907", amt: 249.00, vat: 25, acc: ["6110", "Kontorsmateriel"], how: "till", doc: "kvitto", no: "550017", lines: [["Pärm A4, 5 st", 249.00]], dt: 3, auth: "310442", ver: 207 },
+  { id: "t07", d: "2026-11-20", desc: "CIRCLE K LILJEHOLMEN", m: "Circle K Liljeholmen", org: "559999-0011", city: "Stockholm", who: "Johan E.", card: "1907", amt: 1012.80, vat: 25, acc: ["5611", "Drivmedel för personbilar"], how: "till", doc: "kvitto", no: "117966", lines: [["Diesel 46,90 l", 1012.80]], dt: 2, auth: "641187", ver: 206 },
+  { id: "t06", d: "2026-11-18", desc: "BEIJER BYGG HAMMARBY", m: "Beijer Byggmaterial (demo)", org: "559999-0018", city: "Stockholm", who: "Sara L.", card: "4821", amt: 12480.00, vat: 25, acc: ["5460", "Förbrukningsmaterial"], how: "onbehalf", doc: "faktura", no: "GB-SE-00037", lines: [["Konstruktionsvirke C24 45x95, 120 m", 6960.00], ["Plywood 12 mm, 24 st", 4320.00], ["Leverans", 1200.00]], dt: 5, auth: "771205", ver: 205, rno: "004410" },
+  { id: "t05", d: "2026-11-15", desc: "TELIA SVERIGE AB", m: "Telia Sverige AB", org: "559999-0019", city: "Stockholm", who: null, card: null, amt: 499.00, vat: 25, acc: ["6212", "Mobiltelefon"], how: "supplier", doc: "faktura", no: "T-2026-11-58821", lines: [["Företagsabonnemang, november", 499.00]], dt: null, auth: null, ver: 204 },
+  { id: "t04", d: "2026-11-14", desc: "TAXI STOCKHOLM", m: "Taxi Stockholm (demo)", org: "559999-0020", city: "Stockholm", who: "Johan E.", card: "1907", amt: 245.00, vat: 6, acc: ["5800", "Resekostnader"], how: "tap", doc: "kvitto", no: "TS-40917", lines: [["Resa Hornstull – Liljeholmen", 245.00]], dt: 28, auth: "155630", ver: 203 },
+  { id: "t03", d: "2026-11-12", desc: "AHLSELL KUNGENS KURV", m: "Ahlsell Kungens Kurva (demo)", org: "559999-0021", city: "Huddinge", who: "Sara L.", card: "4821", amt: 2765.00, vat: 25, acc: ["5460", "Förbrukningsmaterial"], how: "till", doc: "kvitto", no: "331870", lines: [["Rörkoppling 15 mm, 40 st", 1840.00], ["Isoleringstejp", 925.00]], dt: 4, auth: "902218", ver: 202 },
+  { id: "t02", d: "2026-11-08", desc: "Q-PARK SODER", m: "Q-Park Söder (demo)", org: "559999-0022", city: "Stockholm", who: "Amir K.", card: "3312", amt: 120.00, vat: 25, acc: ["5619", "Övriga personbilskostnader"], how: "tap", doc: "kvitto", no: "QP-662310", lines: [["Parkering 3 h", 120.00]], dt: 55, auth: "480075", ver: 201 },
+  { id: "t01", d: "2026-11-05", desc: "PREEM ARSTA", m: "Preem Årsta (demo)", org: "559999-0023", city: "Stockholm", who: "Johan E.", card: "1907", amt: 950.00, vat: 25, acc: ["5611", "Drivmedel för personbilar"], how: "print", doc: "kvitto", no: "88213", lines: [["Diesel 43,98 l", 950.00]], dt: 2, auth: "205514", ver: 200 },
+];
+
+const kr = (n) => n.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
+const r2 = (n) => Math.round(n * 100) / 100;
+const vatOf = (t) => r2(t.amt * t.vat / (100 + t.vat));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const dmy = (d) => d;
+const $ = (s) => document.querySelector(s);
+const main = $("#main");
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+let closedExtra = store.get("gbse.closed") === "1";
+function toast(s) { const d = document.createElement("div"); d.className = "toast"; d.textContent = s; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function documented() { return T.filter((t) => t.doc || (t.id === "t10" && closedExtra)); }
+function exceptions() { return T.filter((t) => !t.doc && !(t.id === "t10" && closedExtra)); }
+
+// EasyPark closed by the employee's forwarded app receipt (demo action)
+function closeEasyPark() {
+  const t = T.find((x) => x.id === "t10");
+  Object.assign(t, { how: "employee", doc: "kvitto", no: "EP-2611-90431", lines: [["Parkering Hornstull, 2 h", 64.00]], dt: null, auth: "318840", ver: 215 });
+  HOW.employee = "Receipt from employee";
+}
+if (closedExtra) closeEasyPark();
+
+// ---------------------------------------------------------------- views
+function chip(t) {
+  if (!t.doc) return `<span class="chip warn">Missing receipt</span>`;
+  return `<span class="chip ok">${esc(HOW[t.how])}</span>`;
+}
+function docLabel(t) {
+  if (!t.doc) return `<span class="sub">—</span>`;
+  return `<a href="#doc/${t.id}">${t.doc === "faktura" ? "Invoice " : "Receipt "}${esc(t.no)}</a><span class="sub">Voucher K ${t.ver}</span>`;
+}
+
+function viewMonth() {
+  const docN = documented().length, tot = T.length;
+  const auto = T.filter((t) => t.how && t.how !== "employee").length;
+  const vat = T.filter((t) => t.doc).reduce((a, t) => a + vatOf(t), 0);
+  const spend = T.reduce((a, t) => a + t.amt, 0);
+  main.innerHTML = `<h1>November 2026</h1>
+    <p class="lead">Every card purchase and bank debit of the month, with its receipt or invoice. Nobody photographed anything: documents came from the tills, from a tap at the counter, or were issued on the seller’s behalf.</p>
+    <div class="tiles">
+      <div class="tile"><b>${tot}</b><small>Transactions</small></div>
+      <div class="tile good"><b>${Math.round(auto / tot * 100)}%</b><small>Matched automatically</small></div>
+      <div class="tile good"><b>${Math.round(docN / tot * 100)}%</b><small>With a document</small></div>
+      <div class="tile"><b>${kr(r2(vat))}</b><small>Input VAT documented</small></div>
+      <div class="tile warn"><b>${exceptions().length}</b><small>To check</small></div>
+      <div class="tile"><b>0</b><small>Receipt photos taken</small></div>
+    </div>
+    <div class="scroller"><table><thead><tr><th>Date</th><th>Transaction</th><th>Merchant</th><th class="num">Amount</th><th>Document</th><th>How</th></tr></thead><tbody>
+    ${T.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td class="date">${dmy(t.d)}</td><td>${esc(t.desc)}<span class="sub">${t.who ? `Card ••${t.card} · ${esc(t.who)}` : "Direct debit"}</span></td><td>${esc(t.m)}<span class="sub">Org.nr ${t.org}</span></td><td class="num">${kr(t.amt)}<span class="sub">moms ${t.vat} %</span></td><td>${docLabel(t)}</td><td>${chip(t)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="foot">Month total ${kr(r2(spend))}. Demo company and merchants; org.nr, receipt numbers and authorisation codes are invented.</p>`;
+  main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
+  main.querySelector("tbody").onkeydown = (e) => { if (e.key === "Enter") { const tr = e.target.closest("tr[data-id]"); if (tr) open(tr.dataset.id); } };
+}
+function open(id) { const t = T.find((x) => x.id === id); location.hash = t.doc ? `doc/${id}` : "exceptions"; }
+
+function receiptHtml(t) {
+  const v = vatOf(t);
+  const time = ["14:32", "09:14", "07:48", "06:55", "18:21", "16:02", "11:37", "13:10", "15:44", "10:05", "12:30", "08:12", "17:05", "07:20"][parseInt(t.id.slice(1), 10) % 14];
+  return `<div class="receipt" aria-label="Receipt"><div class="c"><b>${esc(t.m.toUpperCase())}</b><br>${esc(t.city)}<br>Org.nr ${t.org}</div><hr>
+    ${t.lines.map((l) => `<div class="r"><span>${esc(l[0])}</span><span>${kr(l[1])}</span></div>`).join("")}<hr>
+    <div class="r"><b>TOTALT</b><b>${kr(t.amt)}</b></div>
+    <div class="r"><span>varav moms ${t.vat} %</span><span>${kr(v)}</span></div>
+    <div class="r"><span>Netto</span><span>${kr(r2(t.amt - v))}</span></div><hr>
+    <div class="r"><span>Kort Visa ****${t.card}</span><span>${kr(t.amt)}</span></div>
+    <div class="r"><span>Auth.kod</span><span>${t.auth}</span></div><hr>
+    <div class="r"><span>Kvitto nr</span><span>${esc(t.no)}</span></div>
+    <div class="r"><span>Kontrollkod</span><span>${(t.auth + t.org.replace(/\D/g, "")).slice(0, 16).replace(/(.{4})/g, "$1 ").trim()}</span></div>
+    <div class="r"><span>${t.d}</span><span>${time}</span></div></div>`;
+}
+function invoiceHtml(t) {
+  const v = vatOf(t);
+  const onb = t.how === "onbehalf";
+  return `<div class="inv">
+    <div class="top"><div><h3>Faktura ${esc(t.no)}</h3><span class="sub">Fakturadatum ${t.d}${onb ? "" : " · förfallodatum 2026-12-15"}</span></div>
+    <div style="text-align:right"><b>${esc(t.m)}</b><span class="sub">Org.nr ${t.org} · Momsreg.nr SE${t.org.replace(/\D/g, "")}01</span></div></div>
+    <dl class="kv"><dt>Köpare</dt><dd>Nordlund Bygg AB (demo), org.nr 559999-0001</dd>
+    ${onb ? `<dt>Utfärdad</dt><dd>i säljarens namn och för säljarens räkning av Gatebill</dd><dt>Avser kvitto</dt><dd>kvitto ${esc(t.rno)}, betalt med kort ****${t.card}</dd>` : `<dt>Betalning</dt><dd>Autogiro</dd>`}</dl>
+    <div class="tw"><table style="margin-top:12px"><thead><tr><th>Beskrivning</th><th class="num">Belopp inkl. moms</th></tr></thead><tbody>
+    ${t.lines.map((l) => `<tr><td>${esc(l[0])}</td><td class="num">${kr(l[1])}</td></tr>`).join("")}
+    <tr><td>varav netto</td><td class="num">${kr(r2(t.amt - v))}</td></tr><tr><td>varav moms ${t.vat} %</td><td class="num">${kr(v)}</td></tr><tr><td><b>Att betala</b></td><td class="num"><b>${kr(t.amt)}</b></td></tr>
+    </tbody></table></div>${onb ? `<p class="sub" style="margin-top:10px">Betald med företagskort. Fakturan är utfärdad av tredje part med säljarens tillstånd.</p>` : ""}</div>`;
+}
+function evidence(t) {
+  if (t.how === "till") return `<ul class="evid"><li>Receipt ${esc(t.no)} received from the merchant’s cash register</li><li>Same amount: ${kr(t.amt)}</li><li>Same card ending ${t.card}, same authorisation code ${t.auth}</li><li>${t.dt} seconds apart, one candidate only</li></ul>`;
+  if (t.how === "print") return `<ul class="evid"><li>Card ••${t.card} already known from an earlier purchase (fingerprint, not the card number)</li><li>Receipt ${esc(t.no)} attached as soon as the till sent it</li><li>No comparison needed</li></ul>`;
+  if (t.how === "tap") return `<ul class="evid"><li>${esc(t.who)} tapped the Gatebill sticker at the counter</li><li>Card authorisation from the bank ${t.dt} seconds later: same amount ${kr(t.amt)}</li><li>Receipt ${esc(t.no)} from the merchant</li></ul>`;
+  if (t.how === "onbehalf") return `<ul class="evid"><li>Till receipt and card authorisation matched (${t.dt} s apart, same code ${t.auth})</li><li>Above 4 000 SEK incl. moms: a receipt is not enough</li><li>Full invoice ${esc(t.no)} issued in the seller’s name, on its behalf, with our org.nr</li></ul>`;
+  if (t.how === "supplier") return `<ul class="evid"><li>Supplier e-invoice already in Fortnox</li><li>Matched to the bank debit of ${kr(t.amt)} on ${t.d}</li></ul>`;
+  if (t.how === "employee") return `<ul class="evid"><li>${esc(t.who)} forwarded the parking app’s receipt from the reminder link</li><li>Same amount and time as the card authorisation</li></ul>`;
+  return "";
+}
+function voucherHtml(t) {
+  const v = vatOf(t), net = r2(t.amt - v);
+  const credit = t.how === "supplier" ? ["1930", "Företagskonto"] : ["2890", "Kortskuld (övr. kortfr. skulder)"];
+  return `<dl class="kv"><dt>Series</dt><dd>K ${t.ver}</dd><dt>Date</dt><dd>${t.d}</dd><dt>Text</dt><dd>${esc(t.m)}</dd></dl>
+    <div class="tw"><table style="margin-top:10px"><thead><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+    <tr><td>${t.acc[0]} ${esc(t.acc[1])}</td><td class="num">${kr(net)}</td><td class="num"></td></tr>
+    <tr><td>2641 Debiterad ingående moms</td><td class="num">${kr(v)}</td><td class="num"></td></tr>
+    <tr><td>${credit[0]} ${credit[1]}</td><td class="num"></td><td class="num">${kr(t.amt)}</td></tr></tbody></table></div>
+    <div class="msg ok">Posted to Fortnox with ${t.doc === "faktura" ? "the invoice" : "the receipt"} attached.</div>`;
+}
+function viewDoc(id) {
+  const t = T.find((x) => x.id === id);
+  if (!t || !t.doc) { location.hash = "month"; return; }
+  main.innerHTML = `<p><a href="#month">← November 2026</a></p>
+    <h1>${esc(t.m)} · ${kr(t.amt)}</h1>
+    <p class="lead">${t.d}${t.who ? ` · card ••${t.card} · ${esc(t.who)}` : " · direct debit"} · ${chip(t)}</p>
+    <div class="grid2">
+      <section class="card"><h2 style="margin-top:0">${t.doc === "faktura" ? "Invoice" : "Receipt"}</h2>${t.doc === "faktura" ? invoiceHtml(t) : receiptHtml(t)}</section>
+      <div>
+        <section class="card"><h2 style="margin-top:0">How it was matched</h2>${evidence(t)}</section>
+        <section class="card"><h2 style="margin-top:0">Voucher in Fortnox</h2>${voucherHtml(t)}</section>
+      </div>
+    </div>`;
+}
+function viewDocuments() {
+  const docs = documented();
+  const n = (k) => docs.filter((t) => t.how === k).length;
+  main.innerHTML = `<h1>Receipts &amp; invoices</h1>
+    <p class="lead">${docs.length} documents this month. Where they came from:</p>
+    <div class="tiles">
+      <div class="tile"><b>${n("till")}</b><small>From the till, matched to the card</small></div>
+      <div class="tile"><b>${n("print")}</b><small>Known card, matched at once</small></div>
+      <div class="tile"><b>${n("tap")}</b><small>Sticker tap at the counter</small></div>
+      <div class="tile"><b>${n("onbehalf")}</b><small>Invoices issued on the seller’s behalf</small></div>
+      <div class="tile"><b>${n("supplier") + n("employee")}</b><small>Supplier e-invoices and other</small></div>
+    </div>
+    <div class="scroller"><table><thead><tr><th>Date</th><th>Document</th><th>Seller</th><th class="num">Total</th><th class="num">Moms</th></tr></thead><tbody>
+    ${docs.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td class="date">${t.d}</td><td>${docLabel(t)}</td><td>${esc(t.m)}<span class="sub">Org.nr ${t.org}</span></td><td class="num">${kr(t.amt)}</td><td class="num">${kr(vatOf(t))}<span class="sub">${t.vat} %</span></td></tr>`).join("")}
+    </tbody></table></div>`;
+  main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
+}
+function viewExceptions() {
+  const ex = exceptions();
+  main.innerHTML = `<h1>To check</h1><p class="lead">Only what the system could not close by itself. One reason per line.</p><div id="list"></div>`;
+  if (!ex.length) { $("#list").innerHTML = `<div class="empty">Nothing to check. Every transaction of the month has its document.</div>`; return; }
+  $("#list").innerHTML = ex.map((t) => `<div class="card ex"><h3>Missing receipt: ${esc(t.m)}, ${kr(t.amt)}, ${t.d}</h3>
+    <p class="sub">${esc(t.desc)} · card ••${t.card} · ${esc(t.who)}. Paid in a parking app: no till, no sticker.</p>
+    <div class="msg info">Reminder sent to ${esc(t.who)} with a one-tap link: forward the app’s receipt and it is attached here.</div>
+    <div class="row"><button class="good" id="simulate">Show: ${esc(t.who)} forwards the receipt</button></div></div>`).join("");
+  $("#simulate").onclick = () => { closedExtra = true; store.set("gbse.closed", "1"); closeEasyPark(); badge(); toast("Receipt attached, voucher K 215 posted"); location.hash = "doc/t10"; };
+}
+function viewFortnox() {
+  const docs = documented().slice().sort((a, b) => b.ver - a.ver);
+  const tot = docs.reduce((a, t) => a + t.amt, 0), vat = docs.reduce((a, t) => a + vatOf(t), 0);
+  main.innerHTML = `<h1>Fortnox</h1>
+    <p class="lead">Each voucher is created in Fortnox with its document attached, the moment the document arrives. The accountant opens the month and finds it already done.</p>
+    <div class="tiles"><div class="tile good"><b>${docs.length}</b><small>Vouchers posted</small></div><div class="tile"><b>${kr(r2(tot))}</b><small>Total</small></div><div class="tile"><b>${kr(r2(vat))}</b><small>Input VAT (2641)</small></div><div class="tile"><b>Series K</b><small>Card purchases</small></div></div>
+    <div class="scroller"><table><thead><tr><th>Voucher</th><th>Date</th><th>Text</th><th>Account</th><th class="num">Amount</th><th>Attachment</th></tr></thead><tbody>
+    ${docs.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td>K ${t.ver}</td><td class="date">${t.d}</td><td>${esc(t.m)}</td><td>${t.acc[0]}<span class="sub">${esc(t.acc[1])}</span></td><td class="num">${kr(t.amt)}</td><td><a href="#doc/${t.id}">${t.doc === "faktura" ? "Faktura" : "Kvitto"}_${esc(t.no)}.pdf</a></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="row" style="margin-top:12px"><button id="reset">Reset demo</button></div>
+    <p class="foot">In the demo nothing is sent to Fortnox. In the pilot, vouchers and attachments go through the Fortnox API with the customer’s consent.</p>`;
+  main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
+  $("#reset").onclick = () => { store.set("gbse.closed", "0"); location.hash = "month"; location.reload(); };
+}
+
+function badge() { const n = exceptions().length; $("#exN").textContent = n || ""; }
+function route() {
+  const h = location.hash.replace(/^#/, "") || "month";
+  const [v, id] = h.split("/");
+  document.querySelectorAll("nav a[data-v]").forEach((a) => a.classList.toggle("on", a.dataset.v === (v === "doc" ? "documents" : v)));
+  badge();
+  if (v === "doc") viewDoc(id);
+  else if (v === "documents") viewDocuments();
+  else if (v === "exceptions") viewExceptions();
+  else if (v === "fortnox") viewFortnox();
+  else viewMonth();
+  window.scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
