@@ -48,7 +48,7 @@ button.good{background:var(--good);color:var(--on-ink);border-color:var(--good)}
 button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .scroller{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 table{border-collapse:collapse;width:100%}
-.scroller table{min-width:760px}
+.scroller table{min-width:880px}
 th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 tr:last-child td{border-bottom:0}
@@ -99,6 +99,8 @@ tr.click:hover td{background:var(--neutral)}
   </div>
   <nav aria-label="Sections">
     <a href="#month" data-v="month">Month</a>
+    <a href="#projects" data-v="projects">Projects</a>
+    <a href="#trips" data-v="trips">Trips</a>
     <a href="#documents" data-v="documents">Receipts &amp; invoices</a>
     <a href="#exceptions" data-v="exceptions">To check<span class="n" id="exN"></span></a>
     <a href="#fortnox" data-v="fortnox">Fortnox</a>
@@ -137,9 +139,28 @@ const T = [
   { id: "t05", d: "2026-11-15", desc: "TELIA SVERIGE AB", m: "Telia Sverige AB", org: "559999-0019", city: "Stockholm", who: null, card: null, amt: 499.00, vat: 25, acc: ["6212", "Mobiltelefon"], how: "supplier", doc: "faktura", no: "T-2026-11-58821", lines: [["Företagsabonnemang, november", 499.00]], dt: null, auth: null, ver: 204 },
   { id: "t04", d: "2026-11-14", desc: "TAXI STOCKHOLM", m: "Taxi Stockholm (demo)", org: "559999-0020", city: "Stockholm", who: "Johan E.", card: "1907", amt: 245.00, vat: 6, acc: ["5800", "Resekostnader"], how: "tap", doc: "kvitto", no: "TS-40917", lines: [["Resa Hornstull – Liljeholmen", 245.00]], dt: 28, auth: "155630", ver: 203 },
   { id: "t03", d: "2026-11-12", desc: "AHLSELL KUNGENS KURV", m: "Ahlsell Kungens Kurva (demo)", org: "559999-0021", city: "Huddinge", who: "Sara L.", card: "4821", amt: 2765.00, vat: 25, acc: ["5460", "Förbrukningsmaterial"], how: "till", doc: "kvitto", no: "331870", lines: [["Rörkoppling 15 mm, 40 st", 1840.00], ["Isoleringstejp", 925.00]], dt: 4, auth: "902218", ver: 202 },
-  { id: "t02", d: "2026-11-08", desc: "Q-PARK SODER", m: "Q-Park Söder (demo)", org: "559999-0022", city: "Stockholm", who: "Amir K.", card: "3312", amt: 120.00, vat: 25, acc: ["5619", "Övriga personbilskostnader"], how: "tap", doc: "kvitto", no: "QP-662310", lines: [["Parkering 3 h", 120.00]], dt: 55, auth: "480075", ver: 201 },
+  { id: "t02", d: "2026-11-05", desc: "Q-PARK UPPSALA C", m: "Q-Park Uppsala C (demo)", org: "559999-0022", city: "Uppsala", who: "Johan E.", card: "1907", amt: 120.00, vat: 25, acc: ["5619", "Övriga personbilskostnader"], how: "tap", doc: "kvitto", no: "QP-662310", lines: [["Parkering 3 h", 120.00]], dt: 55, auth: "480075", ver: 201 },
   { id: "t01", d: "2026-11-05", desc: "PREEM ARSTA", m: "Preem Årsta (demo)", org: "559999-0023", city: "Stockholm", who: "Johan E.", card: "1907", amt: 950.00, vat: 25, acc: ["5611", "Drivmedel för personbilar"], how: "print", doc: "kvitto", no: "88213", lines: [["Diesel 43,98 l", 950.00]], dt: 2, auth: "205514", ver: 200 },
 ];
+
+// ---------------------------------------------------------------- folders: projects and trips
+const FOLDERS = [
+  { id: "P-104", kind: "project", name: "Kitchen renovation, Hornstulls strand 3", client: "BRF Hornstull (demo)", lead: "Sara L.", budget: 25000, period: "Nov 2026 – Jan 2027" },
+  { id: "P-107", kind: "project", name: "Roof replacement, Hammarby Sjöstad", client: "BRF Sjöstaden (demo)", lead: "Johan E.", budget: 40000, period: "Nov – Dec 2026" },
+  { id: "R-11", kind: "trip", name: "Göteborg, 25–26 November", who: "Amir K.", purpose: "Site survey for a new client", period: "2026-11-25 – 2026-11-26" },
+  { id: "R-12", kind: "trip", name: "Uppsala, 5 November", who: "Johan E.", purpose: "Supplier visit", period: "2026-11-05" },
+];
+const DEFAULT_ASSIGN = { t16: "P-104", t09: "P-104", t03: "P-104", t10: "P-104", t15: "P-107", t06: "P-107", t14: "P-107", t07: "P-107", t13: "R-11", t12: "R-11", t11: "R-11", t02: "R-12", t01: "R-12" };
+let ASSIGN = Object.assign({}, DEFAULT_ASSIGN);
+try { const saved = JSON.parse(localStorage.getItem("gbse.assign") || "null"); if (saved) ASSIGN = saved; } catch {}
+const saveAssign = () => { try { localStorage.setItem("gbse.assign", JSON.stringify(ASSIGN)); } catch {} };
+const folderOf = (t) => FOLDERS.find((f) => f.id === ASSIGN[t.id]) || null;
+const inFolder = (f) => T.filter((t) => ASSIGN[t.id] === f.id);
+function folderChip(t) {
+  const f = folderOf(t);
+  if (!f) return `<span class="sub">General costs</span>`;
+  return `<a class="chip n" href="#${f.kind}/${f.id}">${f.kind === "project" ? "Project" : "Trip"} ${esc(f.id)}</a>`;
+}
 
 const kr = (n) => n.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -187,8 +208,8 @@ function viewMonth() {
       <div class="tile warn"><b>${exceptions().length}</b><small>To check</small></div>
       <div class="tile"><b>0</b><small>Receipt photos taken</small></div>
     </div>
-    <div class="scroller"><table><thead><tr><th>Date</th><th>Transaction</th><th>Merchant</th><th class="num">Amount</th><th>Document</th><th>How</th></tr></thead><tbody>
-    ${T.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td class="date">${dmy(t.d)}</td><td>${esc(t.desc)}<span class="sub">${t.who ? `Card ••${t.card} · ${esc(t.who)}` : "Direct debit"}</span></td><td>${esc(t.m)}<span class="sub">Org.nr ${t.org}</span></td><td class="num">${kr(t.amt)}<span class="sub">moms ${t.vat} %</span></td><td>${docLabel(t)}</td><td>${chip(t)}</td></tr>`).join("")}
+    <div class="scroller"><table><thead><tr><th>Date</th><th>Transaction</th><th>Merchant</th><th class="num">Amount</th><th>Document</th><th>How</th><th>Folder</th></tr></thead><tbody>
+    ${T.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td class="date">${dmy(t.d)}</td><td>${esc(t.desc)}<span class="sub">${t.who ? `Card ••${t.card} · ${esc(t.who)}` : "Direct debit"}</span></td><td>${esc(t.m)}<span class="sub">Org.nr ${t.org}</span></td><td class="num">${kr(t.amt)}<span class="sub">moms ${t.vat} %</span></td><td>${docLabel(t)}</td><td>${chip(t)}</td><td>${folderChip(t)}</td></tr>`).join("")}
     </tbody></table></div>
     <p class="foot">Month total ${kr(r2(spend))}. Demo company and merchants; org.nr, receipt numbers and authorisation codes are invented.</p>`;
   main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
@@ -235,7 +256,7 @@ function evidence(t) {
 function voucherHtml(t) {
   const v = vatOf(t), net = r2(t.amt - v);
   const credit = t.how === "supplier" ? ["1930", "Företagskonto"] : ["2890", "Kortskuld (övr. kortfr. skulder)"];
-  return `<dl class="kv"><dt>Series</dt><dd>K ${t.ver}</dd><dt>Date</dt><dd>${t.d}</dd><dt>Text</dt><dd>${esc(t.m)}</dd></dl>
+  return `<dl class="kv"><dt>Series</dt><dd>K ${t.ver}</dd><dt>Date</dt><dd>${t.d}</dd><dt>Text</dt><dd>${esc(t.m)}</dd>${folderOf(t) ? `<dt>Projekt</dt><dd>${esc(folderOf(t).id)} · ${esc(folderOf(t).name)}</dd>` : ""}</dl>
     <div class="tw"><table style="margin-top:10px"><thead><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     <tr><td>${t.acc[0]} ${esc(t.acc[1])}</td><td class="num">${kr(net)}</td><td class="num"></td></tr>
     <tr><td>2641 Debiterad ingående moms</td><td class="num">${kr(v)}</td><td class="num"></td></tr>
@@ -252,9 +273,62 @@ function viewDoc(id) {
       <section class="card"><h2 style="margin-top:0">${t.doc === "faktura" ? "Invoice" : "Receipt"}</h2>${t.doc === "faktura" ? invoiceHtml(t) : receiptHtml(t)}</section>
       <div>
         <section class="card"><h2 style="margin-top:0">How it was matched</h2>${evidence(t)}</section>
+        <section class="card"><h2 style="margin-top:0">Folder</h2>
+          <label for="mv" class="sub" style="margin-bottom:6px">Project or trip this cost belongs to</label>
+          <select id="mv" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
+            <option value="">General costs (no folder)</option>
+            <optgroup label="Projects">${FOLDERS.filter((f) => f.kind === "project").map((f) => `<option value="${f.id}" ${ASSIGN[t.id] === f.id ? "selected" : ""}>${f.id} · ${esc(f.name)}</option>`).join("")}</optgroup>
+            <optgroup label="Trips">${FOLDERS.filter((f) => f.kind === "trip").map((f) => `<option value="${f.id}" ${ASSIGN[t.id] === f.id ? "selected" : ""}>${f.id} · ${esc(f.name)}</option>`).join("")}</optgroup>
+          </select>
+          <p class="sub" style="margin-top:8px">${t.who ? `Suggested from the card holder and the date: ${esc(t.who)} was ${folderOf(t) ? "on " + esc(folderOf(t).id) : "not on a project"} that day.` : "Direct debits go to general costs unless moved."}</p></section>
         <section class="card"><h2 style="margin-top:0">Voucher in Fortnox</h2>${voucherHtml(t)}</section>
       </div>
     </div>`;
+  $("#mv").onchange = (e) => { if (e.target.value) ASSIGN[t.id] = e.target.value; else delete ASSIGN[t.id]; saveAssign(); toast(e.target.value ? `Moved to ${e.target.value}` : "Moved to general costs"); viewDoc(id); };
+}
+
+// ---------------------------------------------------------------- projects and trips
+function sums(list) {
+  const tot = list.reduce((a, t) => a + t.amt, 0);
+  const vat = list.filter((t) => t.doc).reduce((a, t) => a + vatOf(t), 0);
+  const missing = list.filter((t) => !t.doc).length;
+  return { tot: r2(tot), vat: r2(vat), net: r2(tot - vat), missing, n: list.length };
+}
+function viewFolders(kind) {
+  const list = FOLDERS.filter((f) => f.kind === kind);
+  const general = T.filter((t) => !folderOf(t));
+  main.innerHTML = `<h1>${kind === "project" ? "Projects" : "Trips"}</h1>
+    <p class="lead">${kind === "project" ? "Every cost lands in the project it belongs to, from the card holder and the date. Margin per project is live, with every document attached." : "Each trip collects its tickets, hotel, taxis and parking by itself. No expense report to fill in: the trip is the report."}</p>
+    <div class="tiles">${list.map((f) => { const s = sums(inFolder(f)); return `<a class="tile" href="#${kind}/${f.id}" style="text-decoration:none;color:inherit">
+      <span class="sub">${esc(f.id)}${f.client ? " · " + esc(f.client) : f.who ? " · " + esc(f.who) : ""}</span>
+      <b style="font-size:17px;margin:4px 0 6px">${esc(f.name)}</b>
+      <b>${kr(s.tot)}</b><small>${s.n} costs · ${s.missing ? `<span style="color:var(--warn)">${s.missing} missing receipt</span>` : "all documented"}</small>
+      ${f.budget ? `<small>Material budget ${kr(f.budget)} · ${Math.round(s.net / f.budget * 100)}% used (net of moms)</small>` : `<small>${esc(f.period)}</small>`}</a>`; }).join("")}</div>
+    ${kind === "project" ? `<div class="card"><h2 style="margin-top:0">General costs</h2><p class="sub">${general.length} costs not tied to a project: ${general.map((t) => esc(t.m)).join(", ")}. Total ${kr(r2(general.reduce((a, t) => a + t.amt, 0)))}.</p></div>` : ""}`;
+}
+function viewFolder(id) {
+  const f = FOLDERS.find((x) => x.id === id); if (!f) { location.hash = "projects"; return; }
+  const list = inFolder(f); const s = sums(list);
+  const byAcc = {}; list.forEach((t) => { const k = t.acc[0] + " " + t.acc[1]; byAcc[k] = r2((byAcc[k] || 0) + t.amt); });
+  main.innerHTML = `<p><a href="#${f.kind}s">← ${f.kind === "project" ? "Projects" : "Trips"}</a></p>
+    <h1>${esc(f.id)} · ${esc(f.name)}</h1>
+    <p class="lead">${f.kind === "project" ? `Client ${esc(f.client)} · project lead ${esc(f.lead)} · ${esc(f.period)}` : `${esc(f.who)} · ${esc(f.purpose)} · ${esc(f.period)}`}</p>
+    <div class="tiles">
+      <div class="tile"><b>${kr(s.tot)}</b><small>Total incl. moms</small></div>
+      <div class="tile"><b>${kr(s.net)}</b><small>Net cost</small></div>
+      <div class="tile"><b>${kr(s.vat)}</b><small>Input VAT documented</small></div>
+      <div class="tile ${s.missing ? "warn" : "good"}"><b>${s.n - s.missing}/${s.n}</b><small>With a document</small></div>
+      ${f.budget ? `<div class="tile"><b>${Math.round(s.net / f.budget * 100)}%</b><small>of ${kr(f.budget)} material budget</small></div>` : ""}
+    </div>
+    <div class="scroller"><table><thead><tr><th>Date</th><th>Merchant</th><th>Who</th><th class="num">Amount</th><th>Document</th><th>Account</th></tr></thead><tbody>
+    ${list.map((t) => `<tr class="click" data-id="${t.id}" tabindex="0"><td class="date">${t.d}</td><td>${esc(t.m)}<span class="sub">${esc(t.desc)}</span></td><td>${esc(t.who ?? "—")}</td><td class="num">${kr(t.amt)}<span class="sub">moms ${t.vat} %</span></td><td>${t.doc ? docLabel(t) : `<span class="chip warn">Missing receipt</span>`}</td><td>${t.acc[0]}<span class="sub">${esc(t.acc[1])}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="grid2" style="margin-top:12px">
+      <section class="card"><h2 style="margin-top:0">By account</h2><div class="tw"><table><tbody>${Object.entries(byAcc).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${kr(v)}</td></tr>`).join("")}</tbody></table></div></section>
+      <section class="card"><h2 style="margin-top:0">In Fortnox</h2><p>Every voucher of this folder carries the Fortnox project dimension <b>Projekt ${esc(f.id)}</b>, so ${f.kind === "project" ? "the project result" : "the cost of the trip"} comes out of Fortnox reports with no manual tagging.</p>
+      ${s.missing ? `<div class="msg warn">${s.missing} cost waits for its receipt: see «To check».</div>` : `<div class="msg ok">Complete: every cost has its document.</div>`}</section>
+    </div>`;
+  main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
 }
 function viewDocuments() {
   const docs = documented();
@@ -295,17 +369,21 @@ function viewFortnox() {
     <div class="row" style="margin-top:12px"><button id="reset">Reset demo</button></div>
     <p class="foot">In the demo nothing is sent to Fortnox. In the pilot, vouchers and attachments go through the Fortnox API with the customer’s consent.</p>`;
   main.querySelector("tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (!tr || e.target.closest("a")) return; open(tr.dataset.id); };
-  $("#reset").onclick = () => { store.set("gbse.closed", "0"); location.hash = "month"; location.reload(); };
+  $("#reset").onclick = () => { store.set("gbse.closed", "0"); store.set("gbse.assign", "null"); location.hash = "month"; location.reload(); };
 }
 
 function badge() { const n = exceptions().length; $("#exN").textContent = n || ""; }
 function route() {
   const h = location.hash.replace(/^#/, "") || "month";
   const [v, id] = h.split("/");
-  document.querySelectorAll("nav a[data-v]").forEach((a) => a.classList.toggle("on", a.dataset.v === (v === "doc" ? "documents" : v)));
+  const navv = v === "doc" ? "documents" : v === "project" ? "projects" : v === "trip" ? "trips" : v;
+  document.querySelectorAll("nav a[data-v]").forEach((a) => a.classList.toggle("on", a.dataset.v === navv));
   badge();
   if (v === "doc") viewDoc(id);
   else if (v === "documents") viewDocuments();
+  else if (v === "projects") viewFolders("project");
+  else if (v === "trips") viewFolders("trip");
+  else if (v === "project" || v === "trip") viewFolder(id);
   else if (v === "exceptions") viewExceptions();
   else if (v === "fortnox") viewFortnox();
   else viewMonth();
