@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gatebill – Sweden demo</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon.svg">
+<!--
+  Sweden demo for Fortnox. Self-contained simulation with demo data: nothing is sent anywhere.
+  Shows the same correlation engine as the Italian product, with Swedish documents:
+  kvitto from a certified cash register (kassaregister + kontrollenhet), BAS accounts, 25% moms,
+  förenklad faktura up to 4 000 SEK incl. moms, full faktura in the seller's name above it.
+-->
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--accent:#1f5f8b;--good:#1f7a5c;--good-bg:#e3f3ec;--warn:#8a5a00;--warn-bg:#fbf0d9;--on-ink:#fff;--soft:#eef1f4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e8b75a;--warn-bg:#33291a;--on-ink:#111519;--soft:#222a33;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e8b75a;--warn-bg:#33291a;--on-ink:#111519;--soft:#222a33;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{padding-block:max(18px,env(safe-area-inset-top)) 48px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+main{max-width:1180px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px}
+header img{width:38px;height:38px;border-radius:10px}
+.brand{font-weight:700;font-size:18px}
+.tag{margin-left:auto;font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:26px 0 8px;letter-spacing:-.015em;text-wrap:balance;max-width:24ch}
+.lead{color:var(--muted);margin:0 0 22px;max-width:64ch;font-size:17px}
+.lead b{color:var(--ink)}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;background:transparent;padding:10px 14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+button{font:inherit;font-weight:600;border-radius:12px;padding:11px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+:root[data-theme=dark] button.primary{color:#111519}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) button.primary{color:#111519}}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;min-width:0;transition:border-color .3s}
+.pane.live{border-color:var(--accent)}
+.pane h2{font-size:15px;margin:0;color:var(--muted);font-weight:600}
+.pane h3{font-size:18px;margin:2px 0 12px}
+.empty{color:var(--muted);font-size:14px;padding:18px 0}
+.card{border-radius:14px;padding:14px 16px;color:#fff;background:linear-gradient(135deg,#25344a,#1f5f8b);font-variant-numeric:tabular-nums;margin-bottom:12px}
+.card .l{font-size:12px;opacity:.8}
+.card .n{font-size:18px;letter-spacing:.08em;margin:10px 0 2px}
+.note{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px;animation:in .35s ease}
+.note b{font-variant-numeric:tabular-nums}
+.note.ok{background:var(--good-bg);border-color:transparent;color:var(--good)}
+.note.warn{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.note,.receipt,.ledger{animation:none!important}}
+.receipt{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);border-radius:10px;padding:12px 14px;animation:in .35s ease;overflow-x:auto}
+.receipt .c{text-align:center}
+.receipt .r{display:flex;justify-content:space-between;gap:10px}
+.receipt hr{border:0;border-top:1px dashed var(--muted);margin:6px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right}
+.checks{list-style:none;padding:0;margin:10px 0 0;font-size:14px}
+.checks li{display:flex;gap:8px;padding:3px 0}
+.checks li::before{content:"✓";color:var(--good);font-weight:700}
+.ledger{animation:in .35s ease}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tblwrap{overflow-x:auto}
+.attach{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:10px;font-size:13px}
+.attach svg{flex:none}
+.timeline{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.timeline h2{font-size:18px;margin:0 0 10px}
+.tl{list-style:none;padding:0;margin:0;font-size:14px;font-variant-numeric:tabular-nums}
+.tl li{display:grid;grid-template-columns:88px 1fr;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
+.tl li:last-child{border:0}
+.tl .t{color:var(--muted)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+@media (max-width:700px){.compare{grid-template-columns:1fr}}
+.compare section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.compare h2{font-size:18px;margin:0 0 8px}
+.compare ol{margin:0;padding-left:20px}
+.compare li{margin:4px 0}
+.compare .after{border-color:var(--good)}
+@media (max-width:520px){.seg{display:flex;width:100%}.seg button{flex:1;padding:10px 8px;font-size:14px}table{font-size:12.5px}th,td{padding:5px 2px}.kv{font-size:13px}}
+.foot{color:var(--muted);font-size:13px;margin-top:22px;max-width:80ch}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="../icon-192.png" alt="">
+  <span class="brand">Gatebill</span>
+  <span class="tag">Simulation · demo data</span>
+</header>
+
+<h1>The receipt books itself. No photo, no reminder.</h1>
+<p class="lead">An employee pays with the company card. The till already knows what was sold; the card issuer already knows who paid. <b>Gatebill matches the two records of the same payment</b> and posts the voucher with the original receipt attached, seconds after the tap.</p>
+
+<div class="controls" role="group" aria-label="Scenario">
+  <div class="seg" id="seg">
+    <button type="button" data-s="small" aria-pressed="true">Hardware store<br>1 487 SEK</button>
+    <button type="button" data-s="large" aria-pressed="false">Tool rental<br>6 240 SEK</button>
+  </div>
+  <button type="button" class="primary" id="run">Pay with company card</button>
+  <button type="button" id="reset">Reset</button>
+</div>
+
+<div class="grid">
+  <section class="pane" id="p1" aria-live="polite">
+    <h2>1 · Employee</h2>
+    <h3>Company card</h3>
+    <div class="card"><div class="l">Visa · company card</div><div class="n">•••• •••• •••• 4821</div><div class="l">NORDLUND BYGG AB (DEMO)</div></div>
+    <div id="p1body" class="empty">Waiting for a purchase.</div>
+  </section>
+
+  <section class="pane" id="p2" aria-live="polite">
+    <h2>2 · Merchant</h2>
+    <h3 id="mname">Järnhandeln Hornstull AB</h3>
+    <div id="p2body" class="empty">Certified cash register, connected to Gatebill. No change at the terminal.</div>
+  </section>
+
+  <section class="pane" id="p3" aria-live="polite">
+    <h2>3 · Accounting</h2>
+    <h3>Voucher in Fortnox</h3>
+    <div id="p3body" class="empty">Nothing booked yet.</div>
+  </section>
+</div>
+
+<section class="timeline">
+  <h2>What happened, second by second</h2>
+  <ol class="tl" id="tl"><li><span class="t">–</span><span>Press “Pay with company card”.</span></li></ol>
+</section>
+
+<div class="compare">
+  <section>
+    <h2>Today</h2>
+    <ol>
+      <li>Pay with the card.</li>
+      <li>Get a notification: photograph the receipt.</li>
+      <li>Forget. Get a reminder. Find the paper, take the photo.</li>
+      <li>Above 4 000 SEK: ask the shop for a full invoice with the company’s details, then wait for it.</li>
+    </ol>
+  </section>
+  <section class="after">
+    <h2>With Gatebill</h2>
+    <ol>
+      <li>Pay with the card.</li>
+      <li>That’s it. The receipt arrives from the till, already matched and posted.</li>
+      <li>Above 4 000 SEK: the full invoice is issued in the seller’s name, on its behalf, to the company paying.</li>
+    </ol>
+  </section>
+</div>
+
+<p class="foot">Simulation with demo data: no card is charged and nothing is sent to Fortnox or Skatteverket. Companies, receipt numbers and control codes are invented. The matching rules are those of the Gatebill engine in production in Italy since November 2026, protected by a pending patent application.</p>
+</main>
+
+<script>
+"use strict";
+const S = {
+  small: {
+    merchant: "Järnhandeln Hornstull AB", orgnr: "559999-0002", addr: "Hornstulls strand 3, Stockholm",
+    descriptor: "JARNHANDELN HORNSTU", mcc: "5251 · hardware stores",
+    lines: [["Skruvdragare 18V", 1, 1199.00], ["Bits-sats 32 delar", 1, 129.00], ["Träskruv 5x50, 200 st", 1, 159.00]],
+    account: ["5410", "Förbrukningsinventarier"], auth: "482913", rno: "000873", kr: "KR-0012-SE",
+    kk: "7F3A 91C2 0B5E 44D8", t: "14:32:08"
+  },
+  large: {
+    merchant: "Södra Maskinuthyrning AB", orgnr: "559999-0003", addr: "Årstaängsvägen 9, Stockholm",
+    descriptor: "SODRA MASKINUTHYRN", mcc: "7394 · equipment rental",
+    lines: [["Hyra minigrävare, 2 dagar", 1, 5200.00], ["Transport t/r", 1, 1040.00]],
+    account: ["5220", "Hyra av inventarier och verktyg"], auth: "730144", rno: "002216", kr: "KR-0207-SE",
+    kk: "C41D 0A77 9E21 5B30", t: "09:14:51"
+  }
+};
+const BUYER = { name: "Nordlund Bygg AB (demo)", orgnr: "559999-0001", vat: "SE559999000101" };
+const kr = n => n.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = ms => new Promise(r => setTimeout(r, reduce ? Math.min(ms, 150) : ms));
+let scene = "small", running = false, token = 0;
+
+function addSec(t, s) { const [h, m, x] = t.split(":").map(Number); const d = new Date(2026, 11, 1, h, m, x + s); return d.toTimeString().slice(0, 8); }
+function tl(t, text) { const li = document.createElement("li"); li.innerHTML = `<span class="t">${t}</span><span>${text}</span>`; $("tl").appendChild(li); }
+function live(id) { ["p1", "p2", "p3"].forEach(p => $(p).classList.toggle("live", p === id)); }
+
+function reset() {
+  token++; running = false; $("run").disabled = false; live(null);
+  const s = S[scene];
+  $("mname").textContent = s.merchant;
+  $("p1body").className = "empty"; $("p1body").textContent = "Waiting for a purchase.";
+  $("p2body").className = "empty"; $("p2body").textContent = "Certified cash register, connected to Gatebill. No change at the terminal.";
+  $("p3body").className = "empty"; $("p3body").textContent = "Nothing booked yet.";
+  $("tl").innerHTML = '<li><span class="t">–</span><span>Press “Pay with company card”.</span></li>';
+}
+
+async function run() {
+  if (running) return; running = true; $("run").disabled = true;
+  const my = ++token, s = S[scene];
+  const total = s.lines.reduce((a, l) => a + l[1] * l[2], 0);
+  const moms = Math.round(total * 0.2 * 100) / 100, net = Math.round((total - moms) * 100) / 100;
+  const full = total > 4000;
+  $("tl").innerHTML = "";
+
+  // 1. card authorisation
+  live("p1");
+  $("p1body").className = "";
+  $("p1body").innerHTML = `<dl class="kv"><dt>Amount</dt><dd><b>${kr(total)}</b></dd><dt>Merchant</dt><dd>${esc(s.descriptor)}</dd><dt>Time</dt><dd>${s.t}</dd><dt>Status</dt><dd>Approved · ${s.auth}</dd></dl>`;
+  tl(s.t, `Card payment approved: <b>${kr(total)}</b> at ${esc(s.descriptor)}.`);
+  await wait(1100); if (my !== token) return;
+
+  // 2. receipt from the till
+  live("p2");
+  const rows = s.lines.map(l => `<div class="r"><span>${esc(l[0])}</span><span>${kr(l[1] * l[2])}</span></div>`).join("");
+  $("p2body").className = "";
+  $("p2body").innerHTML = `<div class="receipt" aria-label="Receipt">
+    <div class="c"><b>${esc(s.merchant.toUpperCase())}</b><br>${esc(s.addr)}<br>Org.nr ${s.orgnr}</div><hr>
+    ${rows}<hr>
+    <div class="r"><b>TOTALT</b><b>${kr(total)}</b></div>
+    <div class="r"><span>varav moms 25 %</span><span>${kr(moms)}</span></div>
+    <div class="r"><span>Netto</span><span>${kr(net)}</span></div><hr>
+    <div class="r"><span>Kort Visa ****4821</span><span>${kr(total)}</span></div>
+    <div class="r"><span>Auth.kod</span><span>${s.auth}</span></div><hr>
+    <div class="r"><span>Kvitto nr</span><span>${s.rno}</span></div>
+    <div class="r"><span>Kassaregister</span><span>${s.kr}</span></div>
+    <div class="r"><span>Kontrollkod</span><span>${s.kk}</span></div>
+    <div class="r"><span>2026-12-01</span><span>${addSec(s.t, 3)}</span></div></div>`;
+  tl(addSec(s.t, 3), `The till sends receipt ${s.rno} to Gatebill: lines, 25 % moms, last four digits, authorisation code.`);
+  await wait(1300); if (my !== token) return;
+
+  // 3. matching
+  live("p1");
+  $("p1body").insertAdjacentHTML("beforeend", `<div class="note ok"><b>Matched</b> to receipt ${s.rno}.<ul class="checks">
+    <li>Same amount: ${kr(total)}</li><li>3 seconds apart</li><li>Same card ending 4821</li><li>Same authorisation code ${s.auth}</li><li>One candidate only</li></ul></div>`);
+  tl(addSec(s.t, 4), `Gatebill matches the card record and the till record: same amount, same card, same code, one candidate only.`);
+  await wait(1200); if (my !== token) return;
+
+  // 4. document
+  live("p2");
+  if (full) {
+    $("p2body").insertAdjacentHTML("beforeend", `<div class="note warn"><b>Above 4 000 SEK incl. moms</b>: a simplified invoice is not enough for the buyer.</div>
+      <div class="note ok"><b>Full invoice issued</b> in the name and on behalf of ${esc(s.merchant)}, to ${esc(BUYER.name)}, org.nr ${BUYER.orgnr}. Linked to receipt ${s.rno}.</div>`);
+    tl(addSec(s.t, 5), `Over 4 000 SEK: Gatebill issues the full invoice in the seller’s name, with the buyer’s org.nr, linked to the receipt.`);
+  } else {
+    $("p2body").insertAdjacentHTML("beforeend", `<div class="note ok"><b>Receipt delivered</b> to ${esc(BUYER.name)} as a digital copy. Up to 4 000 SEK it counts as a simplified invoice.</div>`);
+    tl(addSec(s.t, 5), `Up to 4 000 SEK the receipt is a simplified invoice: the digital original goes to the buyer.`);
+  }
+  await wait(1200); if (my !== token) return;
+
+  // 5. voucher
+  live("p3");
+  const doc = full ? `Faktura_${s.rno}.pdf` : `Kvitto_${s.rno}.pdf`;
+  $("p3body").className = "ledger";
+  $("p3body").innerHTML = `<dl class="kv"><dt>Series</dt><dd>K · card purchases</dd><dt>Date</dt><dd>2026-12-01</dd><dt>Text</dt><dd>${esc(s.merchant)}</dd></dl>
+    <div class="tblwrap"><table><thead><tr><th>Account</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>
+    <tr><td>${s.account[0]} ${esc(s.account[1])}</td><td class="n">${kr(net)}</td><td class="n"></td></tr>
+    <tr><td>2641 Debiterad ingående moms</td><td class="n">${kr(moms)}</td><td class="n"></td></tr>
+    <tr><td>2890 Kortskuld (övr. kortfr. skulder)</td><td class="n"></td><td class="n">${kr(total)}</td></tr>
+    </tbody></table></div>
+    <div class="attach"><svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 1h12l6 6v18H2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 1v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    <span><b>${doc}</b><br>${full ? "Issued on the seller’s behalf, linked to the receipt" : "Original from the cash register, not a photo"}</span></div>
+    <div class="note ok">Posted with the document attached. Nothing for the employee to do.</div>`;
+  tl(addSec(s.t, 6), `Voucher posted in Fortnox with the original ${full ? "invoice" : "receipt"} attached. Six seconds after the tap; no photo, no reminder.`);
+  live(null); running = false; $("run").disabled = false;
+}
+
+$("seg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-s]"); if (!b) return;
+  scene = b.dataset.s;
+  [...$("seg").children].forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  reset();
+});
+$("run").addEventListener("click", run);
+$("reset").addEventListener("click", reset);
+reset();
+</script>
+</body></html>
