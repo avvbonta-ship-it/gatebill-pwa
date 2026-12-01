@@ -661,7 +661,7 @@ async function viewSettings() {
     sb.from("matching_settings").select("*").eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   const admin = role === "admin";
-  main.innerHTML = `<h1>Impostazioni</h1>
+  main.innerHTML = `<h1>Impostazioni</h1><p class="hint" style="margin:-6px 0 12px">Versione della app: ${esc(BUILD)}</p>
     <div class="card"><h2 style="margin-top:0">Conti e carte</h2>
       ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "estratto" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Nessun conto.</div>`}
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option><option value="tbusiness">Telepass TBusiness</option><option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
@@ -897,6 +897,24 @@ function installHint() {
   if (/Android/.test(ua)) { how.textContent = "nel menu del browser (⋮) scegli «Installa app» o «Aggiungi a schermata Home»."; p.hidden = false; return; }
   p.hidden = true;
 }
+// Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
+// controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
+const BUILD = "202612011248-6f1e0e";
+async function checkUpdate() {
+  if (BUILD.startsWith("__")) return;
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json();
+    if (v.build && v.build !== BUILD) {
+      if ("serviceWorker" in navigator) { const reg = await navigator.serviceWorker.getRegistration(); await reg?.update().catch(() => {}); }
+      location.reload();
+    }
+  } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
+setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 15 * 60 * 1000);
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
