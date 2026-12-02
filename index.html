@@ -182,9 +182,12 @@ async function loadTenants() {
   tenant = tenants.find((t) => t.id === saved) ?? tenants[0] ?? null;
   role = tenant?.role ?? null;
   const sel = $("#tenantSel");
-  sel.innerHTML = tenants.map((t) => `<option value="${t.id}"${t.id === tenant?.id ? " selected" : ""}>${esc(t.name)}</option>`).join("");
-  sel.hidden = tenants.length < 2;
-  sel.onchange = () => { tenant = tenants.find((t) => t.id === sel.value); role = tenant.role; store.set("gb.tenant", tenant.id); route(); };
+  sel.innerHTML = tenants.map((t) => `<option value="${t.id}"${t.id === tenant?.id ? " selected" : ""}>${esc(t.name)}</option>`).join("") + `<option value="__new">+ Nuova azienda…</option>`;
+  sel.hidden = !tenants.length;
+  sel.onchange = () => {
+    if (sel.value === "__new") { sel.value = tenant?.id ?? ""; location.hash = "#/nuova-azienda"; return; }
+    tenant = tenants.find((t) => t.id === sel.value); role = tenant.role; store.set("gb.tenant", tenant.id); route();
+  };
   $("#who").textContent = session.user.email;
   $("#logout").hidden = false;
   $("#nav").hidden = !tenant || role === "partner";
@@ -356,6 +359,35 @@ async function viewMonth() {
     const lines = [["data", "movimento", "esercente", "importo", "valuta", "documento", "fornitore", "data documento", "iva", "stato"].join(";")];
     for (const t of rows) { const d = (t.matches ?? [])[0]?.document; lines.push([t.booking_date, t.raw_description, t.merchant?.canonical_name ?? t.counterparty_name ?? "", String(t.amount).replace(".", ","), t.currency, d ? (d.kind === "receipt" ? "scontrino" : d.number ?? "fattura") : "", d?.supplier_name ?? "", d?.doc_date ?? "", d?.vat_amount != null ? String(d.vat_amount).replace(".", ",") : "", t.in_network ? "in rete" : t.kind ? (KIND[t.kind] ?? t.kind) : STATUS[t.status]].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); }
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + lines.join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `gatebill-${ym}.csv`; a.click();
+  };
+}
+
+// ------------------------------------------------------------------ nuova azienda (da dentro la app)
+// Per chi è già entrato: niente nuovo utente né password. L'azienda di prova non chiede P.IVA né SdI
+// e le sue fatture non partono mai: serve a provare import, cartelle, simulatore con dati propri.
+function viewNewCompany() {
+  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Nuova azienda</h1>
+    <p class="lead">La aggiungi al tuo account (${esc(session.user.email)}): ne sarai l'amministratore e la scegli dal menu in alto.</p>
+    <label>Nome dell'azienda</label><input type="text" id="n_name" style="width:100%" placeholder="es. Bianchi Trasporti S.r.l.">
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400"><input type="checkbox" id="n_test" checked style="margin-top:3px"> <span><b>Azienda di prova</b><br><span class="hint">Senza partita IVA e senza codice SdI. Nessuna fattura viene trasmessa all'Agenzia delle Entrate.</span></span></label>
+    <div id="n_real" hidden>
+      <label>Partita IVA</label><input type="text" id="n_piva" inputmode="numeric" maxlength="13" placeholder="11 cifre">
+      <div class="row"><div><label>Codice destinatario SdI</label><input type="text" id="n_sdi" maxlength="7" style="width:130px"></div><div><label>oppure PEC</label><input type="email" id="n_pec"></div></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="n_go">Crea l'azienda</button>${tenant ? `<button id="n_back">Annulla</button>` : ""}</div></div>`;
+  $("#n_test").onchange = () => { $("#n_real").hidden = $("#n_test").checked; };
+  if ($("#n_back")) $("#n_back").onclick = () => history.back();
+  $("#n_go").onclick = async () => {
+    const test = $("#n_test").checked;
+    const body = { name: $("#n_name").value.trim(), test, piva: test ? undefined : $("#n_piva").value.trim(), sdi_code: test ? undefined : $("#n_sdi").value.trim(), pec: test ? undefined : $("#n_pec").value.trim() };
+    if (body.name.length < 2) return toast("Serve il nome dell'azienda");
+    $("#n_go").disabled = true;
+    const r = await api("tenant-new", body, { fn: FN_ACCOUNT, quiet: true });
+    if (r.error) { $("#n_go").disabled = false; return toast(r.error); }
+    store.set("gb.tenant", r.tenant_id);
+    tenants = []; await loadTenants();
+    toast(`${r.name}: creata`);
+    location.hash = "#/importa";
   };
 }
 
@@ -662,7 +694,7 @@ async function viewSettings() {
     sb.from("matching_settings").select("*").eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   const admin = role === "admin";
-  main.innerHTML = `<h1>Impostazioni</h1><p class="hint" style="margin:-6px 0 12px">Versione della app: ${esc(BUILD)}</p>
+  main.innerHTML = `<h1>Impostazioni</h1><p class="hint" style="margin:-6px 0 12px">Versione della app: ${esc(BUILD)} · <a href="#/nuova-azienda">+ Aggiungi un'azienda</a></p>
     <div class="card"><h2 style="margin-top:0">Conti e carte</h2>
       ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "estratto" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Nessun conto.</div>`}
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option><option value="tbusiness">Telepass TBusiness</option><option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
@@ -854,8 +886,9 @@ async function route() {
   if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
-    if (!tenant) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore.</div>`; return; }
+    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore, oppure <a href="#/nuova-azienda">crea un'azienda</a>.</div>`; return; }
   }
+  if (h.startsWith("#/nuova-azienda")) return viewNewCompany();
   if (claim) return viewClaim(claim[1]);
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (h.startsWith("#/cartella/") ? "#/cartelle" : h).startsWith(a.getAttribute("href"))));
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });   // un privato non ha mese, eccezioni, import
@@ -900,7 +933,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612020715-cd0551";
+const BUILD = "202612020829-6b588f";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
