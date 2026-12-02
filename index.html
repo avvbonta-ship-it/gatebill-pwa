@@ -784,11 +784,46 @@ async function viewClaim(token) {
   setTimeout(tick, 2000);
 }
 
+// ------------------------------------------------------------------ adesivo nuovo (#/m/<codice> non ancora collegato)
+// Gli adesivi li stampa e li codifica Gatebill, tutti uguali. Chi li attacca al banco li tocca una volta
+// col proprio telefono e sceglie il negozio: da lì in poi l'adesivo è di quel negozio. Il negoziante non fa nulla.
+async function viewStickerAssign(code, st) {
+  const ops = await api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  if (!ops.ops) {
+    main.innerHTML = `<div class="card login"><h1>Adesivo in attivazione</h1><p class="lead">Questo adesivo Gatebill non è ancora collegato al negozio. Paga come al solito e chiedi lo scontrino: fra poco basterà appoggiare il telefono.</p><p class="hint">Adesivo n. ${esc(st.serial)} · ${esc(code)}</p></div>`;
+    return;
+  }
+  const r = await api("ops/merchants", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  const list = (r.merchants ?? []).filter((x) => x.status !== "suspended");
+  main.innerHTML = `<div class="card login"><h1>Collega l'adesivo</h1>
+    <p class="lead">Adesivo n. <b>${esc(st.serial)}</b> del lotto ${esc(st.batch)} (${esc(code)}). A quale negozio lo stai attaccando?</p>
+    ${list.length ? `<input id="stQ" placeholder="Cerca per nome, città o partita IVA" autocomplete="off">
+    <select id="stM" size="6" style="width:100%;margin-top:8px">${list.map((x) => `<option value="${x.id}">${esc(x.name)}${x.city ? " · " + esc(x.city) : ""}${x.piva ? " · " + esc(x.piva) : ""}</option>`).join("")}</select>
+    <div class="row" style="margin-top:12px"><button class="primary" id="stGo">Collega a questo negozio</button></div>` : `<div class="msg err">Nessun negozio registrato: prima registra l'esercente.</div>`}
+    <div id="stOut"></div></div>`;
+  if (!list.length) return;
+  $("#stQ").oninput = () => { const q = $("#stQ").value.toLowerCase(); [...$("#stM").options].forEach((o) => { o.hidden = q && !o.textContent.toLowerCase().includes(q); }); };
+  $("#stGo").onclick = async () => {
+    const id = $("#stM").value; if (!id) { $("#stOut").innerHTML = `<div class="msg err">Scegli il negozio dall'elenco</div>`; return; }
+    $("#stGo").disabled = true;
+    const out = await api("sticker-assign", { code, merchant_id: id }, { fn: FN_ACCOUNT, quiet: true });
+    $("#stGo").disabled = false;
+    $("#stOut").innerHTML = out.error ? `<div class="msg err">${esc(out.error)}</div>` : `<div class="msg ok">Fatto: da adesso l'adesivo n. ${esc(st.serial)} è di <b>${esc(out.merchant.name)}</b>. Prova: appoggia di nuovo il telefono, deve comparire il nome del negozio.</div>`;
+  };
+}
+
 // ------------------------------------------------------------------ adesivo tap-tap (#/m/<codice>): «ho pagato qui adesso»
 // Il cliente ha pagato col POS del negozio e ha toccato l'adesivo. Dice a chi va la fattura; l'importo
 // lo porta la banca (autorizzazione della carta) e la fattura nasce da sola, anche minuti dopo.
 async function viewTap(code) {
   main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><p class="lead">Un attimo…</p></div>`;
+  // Adesivo prodotto da Gatebill (8 caratteri): porta al codice del negozio, o va ancora collegato.
+  if (/^[A-Z0-9]{8}$/i.test(code)) {
+    const st = await api("sticker/" + code.toUpperCase(), {}, { quiet: true, fn: FN_ACCOUNT, method: "GET" });
+    if (st.error) { main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><div class="msg err">${esc(st.error)}</div></div>`; return; }
+    if (st.sticker.free) return viewStickerAssign(st.sticker.code, st.sticker);
+    code = st.merchant_code;
+  }
   const m = await api("m/" + code, {}, { quiet: true, fn: FN_POS, method: "GET" });
   if (m.error) { main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><div class="msg err">${esc(m.error)}</div></div>`; return; }
   const who = tenant.kind === "person" ? "a te" : `a <b>${esc(tenant.name)}</b>`;
@@ -935,7 +970,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612020838-fda65e";
+const BUILD = "202612021342-c7e32d";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
