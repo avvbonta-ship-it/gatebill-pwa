@@ -13,18 +13,19 @@
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 a{color:var(--accent)}
-header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
-.bar{display:flex;align-items:center;gap:12px;padding:10px 14px;max-width:1100px;margin:0 auto}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));max-width:1100px;margin:0 auto}
 .bar .brand{font-weight:700;letter-spacing:-.01em;font-size:17px}
-.bar select{max-width:46vw}
+.bar select{max-width:46vw;min-height:36px;font:inherit}
+@media (max-width:600px){.bar #who{display:none}.bar select{order:5;flex:1 0 100%;max-width:none}}
 .bar .spacer{flex:1}
-nav{display:flex;gap:2px;overflow-x:auto;max-width:1100px;margin:0 auto;padding:0 8px;scrollbar-width:none}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1100px;margin:0 auto;padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav a{padding:10px 12px;color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-weight:500}
 nav a.on{color:var(--ink);border-bottom-color:var(--ink)}
 nav .n:empty{display:none}
 nav .n{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:600;margin-left:4px;text-align:center}
-main{max-width:1100px;margin:0 auto;padding:16px 14px 64px}
+main{max-width:1100px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 h1{font-size:22px;margin:4px 0 12px;letter-spacing:-.01em}
 h2{font-size:16px;margin:18px 0 8px}
 p.lead{color:var(--muted);margin:0 0 14px;max-width:70ch}
@@ -899,7 +900,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612011248-6f1e0e";
+const BUILD = "202612020715-cd0551";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
