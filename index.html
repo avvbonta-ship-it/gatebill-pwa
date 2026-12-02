@@ -200,7 +200,7 @@ function viewLogin(msg, next) {
     <label>Email</label><input type="email" id="email" autocomplete="username">
     <label>Password</label><input type="password" id="pw" autocomplete="current-password">
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Entra</button></div>
-    <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>. Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
+    <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>. Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>. Vuoi solo provare? <a href="#/registrati/prova">Crea un'azienda di prova</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
     <p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>
     <p class="hint" id="installHint" hidden>Sul telefono Gatebill si installa come app: <span id="installHow"></span></p></div>`;
   installHint();
@@ -220,24 +220,24 @@ function cfOk(c) { c = (c || "").toUpperCase().replace(/\s/g, ""); if (!/^[A-Z]{
 let signupKind = "company";
 function viewSignup(msg) {
   $("#nav").hidden = true;
-  const person = signupKind === "person";
-  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : "Registra la tua azienda"}</h1>
-    <div class="row" style="gap:8px;margin:4px 0 10px"><button class="${person ? "" : "primary"}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button></div>
-    <p class="hint">${person ? "Gratis per sempre. Nei negozi con Gatebill, al posto dello scontrino hai la fattura col tuo codice fiscale: arriva nell'app, non si perde e non sbiadisce. Vale per garanzie, resi e spese da detrarre." : "Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola."}</p>
+  const person = signupKind === "person", trial = signupKind === "test";
+  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : trial ? "Prova Gatebill" : "Registra la tua azienda"}</h1>
+    <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!person && !trial ? "primary" : ""}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Azienda di prova</button></div>
+    <p class="hint">${trial ? "Un'azienda finta per provare la app: bastano un nome, la tua email e una password. Niente partita IVA, niente fatture vere." : person ? "Gratis per sempre. Nei negozi con Gatebill, al posto dello scontrino hai la fattura col tuo codice fiscale: arriva nell'app, non si perde e non sbiadisce. Vale per garanzie, resi e spese da detrarre." : "Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola."}</p>
     ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
     ${person ? `<div class="row" style="gap:10px"><div style="flex:1"><label>Nome</label><input id="c_first" autocomplete="given-name"></div><div style="flex:1"><label>Cognome</label><input id="c_last" autocomplete="family-name"></div></div>
-    <label>Codice fiscale</label><input id="c_cf" placeholder="16 caratteri" style="text-transform:uppercase" autocomplete="off">` : `<label>Ragione sociale</label><input id="c_name" placeholder="Es. Rossi S.r.l.">
+    <label>Codice fiscale</label><input id="c_cf" placeholder="16 caratteri" style="text-transform:uppercase" autocomplete="off">` : trial ? `<label>Nome dell'azienda di prova</label><input id="c_name" placeholder="Es. Rossi Prova">` : `<label>Ragione sociale</label><input id="c_name" placeholder="Es. Rossi S.r.l.">
     <div class="row" style="gap:10px"><div style="flex:1"><label>Partita IVA</label><input id="c_piva" inputmode="numeric" placeholder="11 cifre"></div><div style="flex:1"><label>Codice destinatario SdI</label><input id="c_sdi" placeholder="7 caratteri" style="text-transform:uppercase"></div></div>
     <label>PEC (se non hai il codice SdI)</label><input id="c_pec" type="email" placeholder="azienda@pec.it">`}
-    <div class="row" style="gap:10px"><div style="flex:2"><label>Indirizzo</label><input id="c_addr"></div><div style="flex:1"><label>CAP</label><input id="c_cap" inputmode="numeric"></div></div>
-    <div class="row" style="gap:10px"><div style="flex:2"><label>Comune</label><input id="c_city"></div><div style="flex:1"><label>Prov.</label><input id="c_prov" maxlength="2" style="text-transform:uppercase"></div></div>
+    ${trial ? "" : `<div class="row" style="gap:10px"><div style="flex:2"><label>Indirizzo</label><input id="c_addr"></div><div style="flex:1"><label>CAP</label><input id="c_cap" inputmode="numeric"></div></div>
+    <div class="row" style="gap:10px"><div style="flex:2"><label>Comune</label><input id="c_city"></div><div style="flex:1"><label>Prov.</label><input id="c_prov" maxlength="2" style="text-transform:uppercase"></div></div>`}
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     ${person ? "" : `<label>Il tuo nome</label><input id="u_name" autocomplete="name">`}
     <label>${person ? "Email" : "Email di lavoro"}</label><input id="u_email" type="email" autocomplete="username">
     <label>Password (almeno 8 caratteri)</label><input id="u_pw" type="password" autocomplete="new-password">
     <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
     <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. ${person ? "I tuoi dati restano tuoi; Gatebill li tratta in Europa e non li vende a nessuno." : "L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo, in Europa."}</p>
-    <div class="row" style="margin-top:12px"><button class="primary" id="go">${person ? "Crea il mio account" : "Crea l'azienda"}</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">${person ? "Crea il mio account" : trial ? "Crea l'azienda di prova" : "Crea l'azienda"}</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
   main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
   $("#go").onclick = async () => {
     const email = $("#u_email").value.trim(), password = $("#u_pw").value;
@@ -246,6 +246,8 @@ function viewSignup(msg) {
       const cf = $("#c_cf").value.toUpperCase().replace(/\s/g, "");
       if (!cfOk(cf)) return viewSignup("Codice fiscale non valido: controlla i 16 caratteri");
       company = { kind: "person", first_name: $("#c_first").value, last_name: $("#c_last").value, cf, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
+    } else if (trial) {
+      company = { kind: "test", name: $("#c_name").value };
     } else {
       const piva = $("#c_piva").value.replace(/\D/g, "");
       if (!pivaOk(piva)) return viewSignup("Partita IVA non valida: controlla le 11 cifre");
@@ -261,7 +263,7 @@ function viewSignup(msg) {
       return;
     }
     const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return viewLogin(person ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
+    if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
     tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
   };
 }
@@ -881,7 +883,7 @@ async function route() {
   if (m) return viewUpload(m[1]);
   const claim = /^#\/t\/([0-9a-f]{32})$/.exec(h);
   const tapCode = /^#\/m\/([A-Za-z0-9]{4,10})$/.exec(h);
-  if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : "company"; return viewSignup(); }
+  if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : h.includes("prova") ? "test" : "company"; return viewSignup(); }
   if (h.startsWith("#/esercente")) return viewMerchantSignup();
   if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
   if (!tenants.length) {
@@ -933,7 +935,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612020829-6b588f";
+const BUILD = "202612020838-fda65e";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
