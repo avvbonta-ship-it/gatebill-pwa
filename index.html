@@ -116,6 +116,7 @@ const KEY = "sb_publishable_bl0nCFHXdm-EJoTlRHTTeA_Gpe03hIV";
 const FN = `${SUPABASE_URL}/functions/v1/gatebill`;
 const FN_POS = `${SUPABASE_URL}/functions/v1/gatebill-pos`;   // «Fattura al tap»: funzione separata
 const FN_DOCS = `${SUPABASE_URL}/functions/v1/gatebill-docs`; // documenti: import e fattura leggibile
+const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI
 const sb = createClient(SUPABASE_URL, KEY);
 
@@ -700,6 +701,7 @@ async function viewSettings() {
     <div class="card"><h2 style="margin-top:0">Conti e carte</h2>
       ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "estratto" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Nessun conto.</div>`}
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option><option value="tbusiness">Telepass TBusiness</option><option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
+    ${admin ? `<div class="card" id="rvCard"><h2 style="margin-top:0">Carta Revolut Business: fattura senza gesti</h2><p class="hint">Un attimo…</p></div>` : ""}
     <div class="card"><h2 style="margin-top:0">Persone</h2>
       ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${m.role}</span></div>`).join("")}
       ${(invites ?? []).map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(i.display_name ?? i.email)}</b><span class="hint">${esc(i.email)} · ${i.role} · invitato, non ancora entrato</span></div>`).join("")}
@@ -716,6 +718,57 @@ async function viewSettings() {
     $("#ssave").onclick = async () => { const { error } = await sb.from("matching_settings").upsert({ tenant_id: tenant.id, auto_threshold: Number($("#thr").value), document_grace_days: Number($("#grace").value), auto_send_requests: $("#auto").checked }); toast(error ? error.message : "Salvato"); };
   }
   $("#pw").onclick = async () => { const { error } = await sb.auth.updateUser({ password: $("#np").value }); toast(error ? error.message : "Password cambiata"); };
+  if (admin) revolutCard();
+}
+
+// ------------------------------------------------------------------ carta Revolut Business
+// Revolut avvisa Gatebill a ogni pagamento con la carta; se il negozio è in rete la fattura nasce da sola.
+// Collegamento una volta: certificato di Gatebill e indirizzo di ritorno in Revolut, poi il Client ID qui.
+async function revolutCard() {
+  const box = $("#rvCard"); if (!box) return;
+  const st = await api("status", { tenant_id: tenant.id }, { fn: FN_REVOLUT, method: "GET", quiet: true });
+  const c = st.connection;
+  const head = `<h2 style="margin-top:0">Carta Revolut Business: fattura senza gesti</h2>`;
+  if (c?.status === "active") {
+    box.innerHTML = `${head}<div class="msg ok">Collegata${c.sandbox ? " (prova, sandbox)" : ""}. Ogni pagamento con la carta arriva qui da solo; nei negozi in rete la fattura nasce senza toccare niente.</div>
+      <p class="hint">Pagamenti ricevuti: ${st.payments}${c.last_event_at ? ` · ultimo avviso ${esc(new Date(c.last_event_at).toLocaleString("it-IT"))}` : ""}</p>
+      <div class="row"><button id="rvOff">Scollega</button></div>`;
+    $("#rvOff").onclick = async () => { const r = await api("disconnect", { tenant_id: tenant.id }, { fn: FN_REVOLUT, quiet: true }); toast(r.error ?? "Scollegata"); revolutCard(); };
+    return;
+  }
+  const cert = await fetch(`${FN_REVOLUT}/cert`, { headers: { apikey: KEY } }).then((x) => x.json()).catch(() => ({}));
+  box.innerHTML = `${head}
+    <p class="hint">Paghi con la carta Revolut Business e basta: niente QR, niente adesivo. Gatebill riceve il pagamento e, se il negozio è in rete, la fattura nasce da sola. Si collega una volta, dal computer, in tre passi.</p>
+    ${c?.status === "error" ? `<div class="msg err">L'ultimo collegamento non è riuscito: ${esc(c.last_error ?? "")}</div>` : ""}
+    <ol style="padding-left:18px;line-height:1.5">
+      <li>Apri <a href="https://business.revolut.com/settings/apis?tab=business-api" target="_blank" rel="noopener">Revolut Business → Impostazioni → API</a> e aggiungi un certificato API.</li>
+      <li>Nel campo <b>X509 public key</b> incolla il certificato di Gatebill <button id="rvCopyC" type="button">Copia certificato</button>; in <b>OAuth redirect URI</b> incolla <code>${esc(st.redirect_uri ?? "")}</code> <button id="rvCopyR" type="button">Copia</button>. Poi Continua.</li>
+      <li>Copia il <b>Client ID</b> che Revolut ti mostra e incollalo qui:</li>
+    </ol>
+    <textarea id="rvCert" readonly rows="3" style="width:100%;font:11px ui-monospace,monospace" hidden>${esc(cert.certificate ?? "")}</textarea>
+    <div class="row"><input id="rvId" placeholder="Client ID" value="${esc(c?.client_id ?? "")}" autocomplete="off"><button class="primary" id="rvGo">Collega Revolut</button></div>
+    <label style="font-weight:400"><input type="checkbox" id="rvSb" ${c?.sandbox ? "checked" : ""}> Conto di prova (sandbox Revolut)</label>`;
+  const copy = async (text, btn) => { try { await navigator.clipboard.writeText(text); btn.textContent = "Copiato"; } catch { $("#rvCert").hidden = false; $("#rvCert").select(); } };
+  $("#rvCopyC").onclick = (e) => copy(cert.certificate ?? "", e.target);
+  $("#rvCopyR").onclick = (e) => copy(st.redirect_uri ?? "", e.target);
+  $("#rvGo").onclick = async () => {
+    const r = await api("connect", { tenant_id: tenant.id, client_id: $("#rvId").value.trim(), sandbox: $("#rvSb").checked }, { fn: FN_REVOLUT, quiet: true });
+    if (r.error) return toast(r.error);
+    store.set("gb.revolut", tenant.id);
+    location.href = r.consent_url; // Revolut chiede la conferma e torna su revolut.html con il codice
+  };
+}
+
+// Ritorno da Revolut (revolut.html → #/revolut?code=…): il codice vale due minuti, lo scambio subito.
+async function viewRevolutReturn() {
+  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const tid = store.get("gb.revolut") || tenant.id;
+  main.innerHTML = `<div class="card login"><h1>Revolut</h1><p class="lead">Collego la carta…</p></div>`;
+  if (q.get("error") || !q.get("code")) { main.innerHTML = `<div class="card login"><h1>Revolut</h1><div class="msg err">Revolut non ha confermato il collegamento${q.get("error") ? ": " + esc(q.get("error")) : ""}.</div><p><a href="#/impostazioni">Torna alle impostazioni</a></p></div>`; return; }
+  const r = await api("exchange", { tenant_id: tid, code: q.get("code") }, { fn: FN_REVOLUT, quiet: true });
+  main.innerHTML = r.error
+    ? `<div class="card login"><h1>Revolut</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Torna alle impostazioni e riprova</a></p></div>`
+    : `<div class="card login"><h1>Revolut collegata</h1><div class="msg ok">Da adesso ogni pagamento con la carta arriva in Gatebill da solo. Nei negozi in rete la fattura nasce senza gesti; negli altri il pagamento aspetta il suo documento come sempre.</div><p><a href="#/mese"><button class="primary">Vai al mese</button></a></p></div>`;
 }
 
 // ------------------------------------------------------------------ dipendente
@@ -948,6 +1001,7 @@ async function route() {
   if (h.startsWith("#/importa")) return viewImport();
   if (h.startsWith("#/metriche")) return viewMetrics();
   if (h.startsWith("#/impostazioni")) return viewSettings();
+  if (h.startsWith("#/revolut")) return viewRevolutReturn();
   return viewMonth();
 }
 window.addEventListener("hashchange", route);
@@ -970,7 +1024,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612021342-c7e32d";
+const BUILD = "202612021422-362c64";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

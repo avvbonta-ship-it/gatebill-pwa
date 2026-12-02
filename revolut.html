@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Revolut · Gatebill</title></head>
+<body style="font:15px -apple-system,Segoe UI,Roboto,sans-serif;text-align:center;margin-top:60px;color:#5d6572">Torno a Gatebill…
+<script>
+// Indirizzo di ritorno registrato in Revolut Business: porta il codice di consenso alla app, che lo scambia subito.
+var q = new URLSearchParams(location.search), p = new URLSearchParams();
+if (q.get("code")) p.set("code", q.get("code"));
+if (q.get("error")) p.set("error", q.get("error"));
+location.replace("./#/revolut?" + p.toString());
+</script></body></html>
