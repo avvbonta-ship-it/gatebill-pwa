@@ -1211,7 +1211,8 @@ window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); inst
 function installHint() {
   const p = document.getElementById("installHint"), how = document.getElementById("installHow");
   if (!p || !how) return;
-  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  // Già installata: PWA, app Android (TWA, standalone) o app iPhone (WKWebView, user agent «GatebillApp-iOS»).
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true || /GatebillApp/.test(navigator.userAgent);
   if (standalone) { p.hidden = true; return; }
   const ua = navigator.userAgent;
   if (installPrompt) { how.innerHTML = '<a href="#" id="installNow">lägg till den på hemskärmen</a>.'; p.hidden = false;
@@ -1222,7 +1223,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612041647-0e309b";
+const BUILD = "202612042114-33dfc9";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
