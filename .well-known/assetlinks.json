@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "it.gatebill.app",
+    "sha256_cert_fingerprints": ["49:F5:9B:B6:2E:93:AC:76:04:A6:08:ED:01:B1:01:4C:67:50:ED:2C:D5:DD:D2:08:F5:B5:EC:5D:CC:99:BD:AD"]
+  }
+}]
