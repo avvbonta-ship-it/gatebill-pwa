@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Gatebill</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--accent:#1f5f8b;--good:#1f7a5c;--good-bg:#e3f3ec;--warn:#a6650a;--warn-bg:#fbf0dc;--bad:#b4232c;--bad-bg:#fbe4e6;--rete:#2f5d8a;--rete-bg:#e6eef7;--neutral:#eef1f4;--on-ink:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e3a85c;--warn-bg:#38301d;--bad:#f08a90;--bad-bg:#3a2226;--rete:#8fb6dc;--rete-bg:#1d2a38;--neutral:#232b34;--on-ink:#111519;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111519;--card:#1a2027;--ink:#e6eaef;--muted:#98a3b0;--line:#2b343e;--accent:#7fb3d8;--good:#6fcf9f;--good-bg:#17322a;--warn:#e3a85c;--warn-bg:#38301d;--bad:#f08a90;--bad-bg:#3a2226;--rete:#8fb6dc;--rete-bg:#1d2a38;--neutral:#232b34;--on-ink:#111519;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));max-width:1100px;margin:0 auto}
+.bar .brand{font-weight:700;letter-spacing:-.01em;font-size:17px}
+.bar select{max-width:46vw;min-height:36px;font:inherit}
+@media (max-width:600px){.bar #who{display:none}.bar select{order:5;flex:1 0 100%;max-width:none}}
+.bar .spacer{flex:1}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1100px;margin:0 auto;padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{padding:10px 12px;color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-weight:500}
+nav a.on{color:var(--ink);border-bottom-color:var(--ink)}
+nav .n:empty{display:none}
+nav .n{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:600;margin-left:4px;text-align:center}
+main{max-width:1100px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+h1{font-size:22px;margin:4px 0 12px;letter-spacing:-.01em}
+h2{font-size:16px;margin:18px 0 8px}
+p.lead{color:var(--muted);margin:0 0 14px;max-width:70ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font-size:22px;font-weight:600;line-height:1.1}
+.tile small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.tile.good b{color:var(--good)} .tile.warn b{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select,textarea,button{font:inherit}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=month],select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);min-width:0}
+textarea{width:100%;min-height:70px}
+label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;cursor:pointer;color:var(--ink)}
+button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+button.good{background:var(--good);color:var(--on-ink);border-color:var(--good)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button[disabled]{opacity:.5;cursor:default}
+.scroller{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.date{white-space:nowrap;color:var(--muted)}
+.sub{display:block;color:var(--muted);font-size:12.5px}
+.chip{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.chip.imported,.chip.merchant_identified,.chip.document_found{background:var(--neutral);color:var(--muted)}
+.chip.matched_auto,.chip.matched_confirmed,.chip.closed{background:var(--good-bg);color:var(--good)}
+.chip.exception{background:var(--warn-bg);color:var(--warn)}
+.chip.rete{background:var(--rete-bg);color:var(--rete)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.ex{border-left:4px solid var(--warn)}
+.ex h3{margin:0 0 4px;font-size:15px}
+.ex .why{margin:0 0 8px;color:var(--muted)}
+.ex .cand{background:var(--neutral);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+.docbar{display:flex;align-items:center;gap:12px;margin:0 0 10px}.docbar #docOpen{margin-left:auto}
+.docframe{height:calc(100vh - 150px);min-height:480px;border-radius:12px;overflow:hidden;background:#eef0f3;border:1px solid var(--line)}.docframe iframe{width:100%;height:100%;border:0;display:block;background:#eef0f3}
+.ex details{margin-top:8px}
+.ex summary{cursor:pointer;color:var(--accent)}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:14px}
+.msg.ok{background:var(--good-bg);color:var(--good)} .msg.err{background:var(--bad-bg);color:var(--bad)} .msg.info{background:var(--neutral);color:var(--muted)}
+.empty{color:var(--muted);padding:18px;border:1px dashed var(--line);border-radius:12px;background:var(--card)}
+.login{max-width:380px;margin:60px auto}
+.login input{width:100%}
+.hint{color:var(--muted);font-size:13px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 14px;border-radius:8px;font-size:14px;z-index:20;max-width:92vw}
+@media (max-width:640px){.bar .brand span{display:none}}
+</style>
+<meta name="theme-color" content="#17202a">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gatebill">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Gatebill <span class="hint" id="who"></span></div>
+    <select id="tenantSel" hidden></select>
+    <div class="spacer"></div>
+    <button id="logout" hidden>Logga ut</button>
+  </div>
+  <nav id="nav" hidden>
+    <a href="#/mese" data-co>Månad</a>
+    <a href="#/cartelle" data-co>Projekt och resor</a>
+    <a href="#/eccezioni" data-co>Avvikelser<span class="n" id="excN"></span></a>
+    <a href="#/documenti">Underlag</a>
+    <a href="#/tocchi" data-it>Tryck</a>
+    <a href="#/importa" data-co>Importera</a>
+    <a href="#/metriche" data-co>Statistik</a>
+    <a href="#/impostazioni">Inställningar</a>
+    <a href="#/operazioni" id="navOps" hidden>Säljare</a>
+  </nav>
+</header>
+<main id="main"><div class="empty">Laddar…</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
+<script>
+const { createClient } = window.supabase;
+
+const SUPABASE_URL = "https://makvfibtygcgaboldnur.supabase.co";
+const KEY = "sb_publishable_bl0nCFHXdm-EJoTlRHTTeA_Gpe03hIV";
+const FN = `${SUPABASE_URL}/functions/v1/gatebill`;
+const FN_POS = `${SUPABASE_URL}/functions/v1/gatebill-pos`;   // «Fattura al tap»: funzione separata
+const FN_DOCS = `${SUPABASE_URL}/functions/v1/gatebill-docs`; // documenti: import e fattura leggibile
+const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
+const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI
+const sb = createClient(SUPABASE_URL, KEY);
+
+const $ = (s, el = document) => el.querySelector(s);
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage non disponibile */ } } };
+const session_ = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* idem */ } } };
+const main = $("#main");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Lingua e formati. La app esiste in due versioni generate dallo stesso codice: italiana (/) e svedese (/sv/,
+// tools/i18n/sv.mjs sostituisce le frasi al momento della build). Le aziende in Svezia (tenant.country = SE)
+// finiscono da sole nella versione svedese, le altre in quella italiana.
+const BUILD_LANG = "sv";
+const LANG = BUILD_LANG, LOC = LANG === "sv" ? "sv-SE" : "it-IT", CUR = LANG === "sv" ? "SEK" : "EUR";
+const eur = (n, c = CUR) => new Intl.NumberFormat(LOC, { style: "currency", currency: c }).format(Number(n));
+const dmy = (d) => d ? new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(LOC, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "";
+// La versione giusta per l'azienda scelta: se serve l'altra lingua, si cambia pagina tenendo la stessa vista.
+function setLang(want) {
+  if (!want || want === LANG) return false;
+  try { localStorage.setItem("gb.lang", want); } catch { /* niente */ }
+  const base = location.pathname.replace(/sv\/(index\.html)?$/, "").replace(/index\.html$/, "");
+  location.replace((want === "sv" ? base + "sv/" : base) + location.hash);
+  return true;
+}
+const SE = () => tenant?.country === "SE";
+const STATUS = { imported: "Importerad", merchant_identified: "Säljare hittad", document_found: "Underlag föreslaget", matched_auto: "Matchad", matched_confirmed: "Matchad, bekräftad", exception: "Avvikelse", closed: "Stängd" };
+const KIND = { payroll: "Lön", payout: "Utbetalning till kund", owner: "Ägare", tax: "Skatter", internal: "Överföring", other: "Ingen utgift" };
+const REASON = { merchant_unknown: "Okänd säljare", document_missing: "Underlag saknas", amount_mismatch: "Annat belopp", wrong_piva: "Underlag utan köparens org.nr" };
+
+let session = null, tenants = [], tenant = null, role = null, isOps = null;
+
+function toast(t, ms = 3500) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms); }
+function monthRange(ym) { const [y, m] = ym.split("-").map(Number); const from = `${ym}-01`; const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); return { from, to }; }
+function thisMonth() { return new Date().toISOString().slice(0, 7); }
+
+async function api(route, body, opts = {}) {
+  const get = opts.method === "GET";
+  const r = await fetch(`${opts.fn ?? FN}/${route}${get ? "?" + new URLSearchParams(body) : ""}`, {
+    method: get ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", apikey: KEY, Authorization: `Bearer ${session.access_token}` },
+    body: get ? undefined : JSON.stringify({ tenant_id: tenant?.id, ...body }),
+  });
+  const data = await r.json().catch(() => ({ error: `Ogiltigt svar (${r.status})` }));
+  if (!r.ok && !opts.quiet) throw new Error(data.error || `Fel ${r.status}`);
+  return data;
+}
+
+// ------------------------------------------------------------------ accesso
+async function boot() {
+  // Ingresso da un link personale (#/entra/<gettone>), senza credenziali: la funzione gatebill-entra restituisce la sessione dell'ospite.
+  const guest = /^#\/entra\/([0-9a-f]{40})$/.exec(location.hash);
+  let guestError = null;
+  if (guest) {
+    main.innerHTML = `<div class="card login"><h1>Gatebill</h1><p class="lead">Ett ögonblick…</p></div>`;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/gatebill-entra`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify({ token: guest[1] }) });
+      const d = await r.json().catch(() => ({}));
+      if (d.access_token) {
+        const { error } = await sb.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+        if (error) guestError = error.message; else if (d.tenant_id) store.set("gb.tenant", d.tenant_id);
+      } else guestError = d.error || "Länken är inte giltig";
+    } catch { guestError = "Anslutningen misslyckades: försök igen"; }
+    history.replaceState(null, "", location.pathname + location.search + "#/mese");
+  }
+  const { data } = await sb.auth.getSession();
+  session = data.session;
+  sb.auth.onAuthStateChange((_e, s) => { session = s; });
+  await route();
+  if (guestError && !session) viewLogin(guestError);
+}
+
+async function loadTenants() {
+  await sb.rpc("claim_memberships");
+  // Solo le proprie appartenenze: chi è membro vede anche le righe dei colleghi, e senza filtro la stessa azienda comparirebbe più volte.
+  const { data, error } = await sb.from("tenant_members").select("role, tenants(id, name, piva, pilot, kind, country, settings)").eq("user_id", session.user.id).order("created_at");
+  if (error) throw error;
+  tenants = (data ?? []).map((m) => ({ ...m.tenants, role: m.role }));
+  const saved = store.get("gb.tenant");
+  tenant = tenants.find((t) => t.id === saved) ?? tenants[0] ?? null;
+  role = tenant?.role ?? null;
+  if (tenant && setLang(tenant.country === "SE" ? "sv" : "it")) return;
+  const sel = $("#tenantSel");
+  sel.innerHTML = tenants.map((t) => `<option value="${t.id}"${t.id === tenant?.id ? " selected" : ""}>${esc(t.name)}</option>`).join("") + `<option value="__new">+ Nytt företag…</option>`;
+  sel.hidden = !tenants.length;
+  sel.onchange = () => {
+    if (sel.value === "__new") { sel.value = tenant?.id ?? ""; location.hash = "#/nuova-azienda"; return; }
+    tenant = tenants.find((t) => t.id === sel.value); role = tenant.role; store.set("gb.tenant", tenant.id); if (setLang(tenant.country === "SE" ? "sv" : "it")) return; route();
+  };
+  $("#who").textContent = session.user.email;
+  $("#logout").hidden = false;
+  $("#nav").hidden = !tenant || role === "partner";
+  $("#logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/accesso"; location.reload(); };
+}
+
+function viewLogin(msg, next) {
+  main.innerHTML = `<div class="card login"><h1>Logga in</h1>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>E-post</label><input type="email" id="email" autocomplete="username">
+    <label>Lösenord</label><input type="password" id="pw" autocomplete="current-password">
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">Logga in</button></div>
+    <p class="hint" style="margin-top:14px">Finns ditt företag inte i Gatebill än? <a href="#/registrati">Registrera det på två minuter</a>.${LANG === "it" ? ` Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>.` : ""} Vill du bara prova? <a href="#/registrati/prova">Skapa ett testföretag</a>. Är du anställd? Be administratören om en inbjudan.</p>
+    ${LANG === "it" ? `<p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>` : ""}
+    <p class="hint">${LANG === "sv" ? `<a href="#" id="langIt">Italiano</a> · <b>Svenska</b>` : `<b>Italiano</b> · <a href="#" id="langSv">Svenska</a>`}</p>
+    <p class="hint" id="installHint" hidden>På telefonen installeras Gatebill som en app: <span id="installHow"></span></p></div>`;
+  installHint();
+  const lk = $("#langIt") || $("#langSv");
+  if (lk) lk.onclick = (e) => { e.preventDefault(); setLang(LANG === "sv" ? "it" : "sv"); };
+  const go = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#pw").value });
+    if (error) return viewLogin("Fel e-post eller lösenord", next);
+    location.hash = next || "#/mese"; route();
+  };
+  $("#go").onclick = go;
+  $("#pw").onkeydown = (e) => { if (e.key === "Enter") go(); };
+}
+
+
+// ------------------------------------------------------------------ registrazione azienda (self-service)
+function pivaOk(p) { if (!/^\d{11}$/.test(p)) return false; let t = 0; for (let i = 0; i < 10; i++) { const n = +p[i]; if (i % 2 === 0) t += n; else { const d = n * 2; t += d > 9 ? d - 9 : d; } } return (10 - t % 10) % 10 === +p[10]; }
+function cfOk(c) { c = (c || "").toUpperCase().replace(/\s/g, ""); if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(c)) return false; const odd = { "0": 1, "1": 0, "2": 5, "3": 7, "4": 9, "5": 13, "6": 15, "7": 17, "8": 19, "9": 21, A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21, K: 2, L: 4, M: 18, N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14, U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23 }; let t = 0; for (let i = 0; i < 15; i++) { const ch = c[i]; t += i % 2 === 0 ? odd[ch] : (/\d/.test(ch) ? +ch : ch.charCodeAt(0) - 65); } return String.fromCharCode(65 + t % 26) === c[15]; }
+let signupKind = "company";
+function viewSignup(msg) {
+  $("#nav").hidden = true;
+  if (LANG === "sv") return viewSignupSE(msg);
+  const person = signupKind === "person", trial = signupKind === "test";
+  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : trial ? "Prova Gatebill" : "Registra la tua azienda"}</h1>
+    <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!person && !trial ? "primary" : ""}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Azienda di prova</button></div>
+    <p class="hint">${trial ? "Un'azienda finta per provare la app: bastano un nome, la tua email e una password. Niente partita IVA, niente fatture vere." : person ? "Gratis per sempre. Nei negozi con Gatebill, al posto dello scontrino hai la fattura col tuo codice fiscale: arriva nell'app, non si perde e non sbiadisce. Vale per garanzie, resi e spese da detrarre." : "Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola."}</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    ${person ? `<div class="row" style="gap:10px"><div style="flex:1"><label>Nome</label><input id="c_first" autocomplete="given-name"></div><div style="flex:1"><label>Cognome</label><input id="c_last" autocomplete="family-name"></div></div>
+    <label>Codice fiscale</label><input id="c_cf" placeholder="16 caratteri" style="text-transform:uppercase" autocomplete="off">` : trial ? `<label>Nome dell'azienda di prova</label><input id="c_name" placeholder="Es. Rossi Prova">` : `<label>Ragione sociale</label><input id="c_name" placeholder="Es. Rossi S.r.l.">
+    <div class="row" style="gap:10px"><div style="flex:1"><label>Partita IVA</label><input id="c_piva" inputmode="numeric" placeholder="11 cifre"></div><div style="flex:1"><label>Codice destinatario SdI</label><input id="c_sdi" placeholder="7 caratteri" style="text-transform:uppercase"></div></div>
+    <label>PEC (se non hai il codice SdI)</label><input id="c_pec" type="email" placeholder="azienda@pec.it">`}
+    ${trial ? "" : `<div class="row" style="gap:10px"><div style="flex:2"><label>Indirizzo</label><input id="c_addr"></div><div style="flex:1"><label>CAP</label><input id="c_cap" inputmode="numeric"></div></div>
+    <div class="row" style="gap:10px"><div style="flex:2"><label>Comune</label><input id="c_city"></div><div style="flex:1"><label>Prov.</label><input id="c_prov" maxlength="2" style="text-transform:uppercase"></div></div>`}
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    ${person ? "" : `<label>Il tuo nome</label><input id="u_name" autocomplete="name">`}
+    <label>${person ? "Email" : "Email di lavoro"}</label><input id="u_email" type="email" autocomplete="username">
+    <label>Password (almeno 8 caratteri)</label><input id="u_pw" type="password" autocomplete="new-password">
+    <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
+    <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. ${person ? "I tuoi dati restano tuoi; Gatebill li tratta in Europa e non li vende a nessuno." : "L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo, in Europa."}</p>
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">${person ? "Crea il mio account" : trial ? "Crea l'azienda di prova" : "Crea l'azienda"}</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
+  main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
+  $("#go").onclick = async () => {
+    const email = $("#u_email").value.trim(), password = $("#u_pw").value;
+    let company;
+    if (person) {
+      const cf = $("#c_cf").value.toUpperCase().replace(/\s/g, "");
+      if (!cfOk(cf)) return viewSignup("Codice fiscale non valido: controlla i 16 caratteri");
+      company = { kind: "person", first_name: $("#c_first").value, last_name: $("#c_last").value, cf, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
+    } else if (trial) {
+      company = { kind: "test", name: $("#c_name").value };
+    } else {
+      const piva = $("#c_piva").value.replace(/\D/g, "");
+      if (!pivaOk(piva)) return viewSignup("Partita IVA non valida: controlla le 11 cifre");
+      company = { name: $("#c_name").value, piva, sdi_code: $("#c_sdi").value, pec: $("#c_pec").value, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
+    }
+    const body = { company, user: { email, password, display_name: person ? `${company.first_name} ${company.last_name}` : $("#u_name").value }, website: $("#u_web").value };
+    $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
+    const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
+    if (r.error) {
+      viewSignup(r.error);
+      const fields = person ? [["c_first", company.first_name], ["c_last", company.last_name], ["c_cf", company.cf]] : [["c_name", company.name], ["c_piva", company.piva], ["c_sdi", company.sdi_code], ["c_pec", company.pec], ["u_name", body.user.display_name]];
+      for (const [k, v] of [...fields, ["c_addr", company.address], ["c_cap", company.cap], ["c_city", company.city], ["c_prov", company.province], ["u_email", email]]) { const el = $("#" + k); if (el) el.value = v ?? ""; }
+      return;
+    }
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
+  };
+}
+
+// Registrering för företag i Sverige: organisationsnummer i stället för partita IVA, inga SdI/PEC, SEK.
+function orgnrOk(n) { if (!/^\d{10}$/.test(n)) return false; let t = 0; for (let i = 0; i < 9; i++) { let d = +n[i] * (i % 2 === 0 ? 2 : 1); if (d > 9) d -= 9; t += d; } return (10 - t % 10) % 10 === +n[9]; }
+function viewSignupSE(msg) {
+  const trial = signupKind === "test";
+  main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${trial ? "Prova Gatebill" : "Registrera ditt företag"}</h1>
+    <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!trial ? "primary" : ""}" data-kind="company" style="flex:1">Företag</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Testföretag</button></div>
+    <p class="hint">${trial ? "Ett påhittat företag för att prova appen: bara ett namn, din e-post och ett lösenord. Inget organisationsnummer, inga riktiga fakturor." : "Två minuter. Direkt: kortbetalningarna med sitt underlag, projekt och resor som fyller sig själva, och en SIE-fil till Fortnox varje månad."}</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>${trial ? "Testföretagets namn" : "Företagsnamn"}</label><input id="c_name" placeholder="${trial ? "T.ex. Lindqvist Test" : "T.ex. Lindqvist Bygg AB"}">
+    ${trial ? "" : `<label>Organisationsnummer</label><input id="c_org" inputmode="numeric" placeholder="556036-0793">
+    <label>Gatuadress</label><input id="c_addr" autocomplete="street-address">
+    <div class="row" style="gap:10px"><div style="flex:1"><label>Postnummer</label><input id="c_cap" inputmode="numeric" placeholder="118 20"></div><div style="flex:2"><label>Ort</label><input id="c_city"></div></div>`}
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <label>Ditt namn</label><input id="u_name" autocomplete="name">
+    <label>Jobbmejl</label><input id="u_email" type="email" autocomplete="username">
+    <label>Lösenord (minst 8 tecken)</label><input id="u_pw" type="password" autocomplete="new-password">
+    <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
+    <p class="hint">Genom att registrera dig godkänner du <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">villkoren</a> och <a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">integritetspolicyn</a>. Företaget äger sina uppgifter; Gatebill behandlar dem för företagets räkning, inom EU.</p>
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">${trial ? "Skapa testföretaget" : "Skapa företaget"}</button><a href="#/accesso" style="margin-left:12px">Jag har redan ett konto</a></div></div>`;
+  main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
+  $("#go").onclick = async () => {
+    const email = $("#u_email").value.trim(), password = $("#u_pw").value;
+    const org = trial ? "" : $("#c_org").value.replace(/\D/g, "");
+    if (!trial && !orgnrOk(org)) return viewSignupSE("Ogiltigt organisationsnummer: kontrollera de 10 siffrorna");
+    const company = trial ? { kind: "test", country: "SE", name: $("#c_name").value } : { country: "SE", name: $("#c_name").value, org_number: org, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value };
+    const body = { country: "SE", company, user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
+    $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
+    const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Nätverket svarar inte" }));
+    if (r.error) {
+      viewSignupSE(r.error);
+      for (const [k, v] of [["c_name", company.name], ["c_org", company.org_number], ["c_addr", company.address], ["c_cap", company.cap], ["c_city", company.city], ["u_name", body.user.display_name], ["u_email", email]]) { const el = $("#" + k); if (el) el.value = v ?? ""; }
+      return;
+    }
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return viewLogin("Företaget är skapat: logga in med e-post och lösenord");
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
+  };
+}
+
+// ------------------------------------------------------------------ esercente: registrazione dal web (senza terminale)
+function viewMerchantSignup(msg) {
+  $("#nav").hidden = true;
+  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Fattura al tap per la tua attività</h1>
+    <p class="hint">Il cliente aziendale paga con la carta e la fattura intestata alla sua azienda nasce da sola: emessa per tuo conto, trasmessa a SdI, conservata, con una copia nel tuo gestionale. Tu non scrivi più una fattura. Gratis per l'esercente.</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
+    <label>Denominazione (come in fattura)</label><input id="m_name">
+    <div class="row" style="gap:10px"><div style="flex:1"><label>Partita IVA</label><input id="m_piva" inputmode="numeric"></div><div style="flex:1"><label>Codice fiscale (se diverso)</label><input id="m_cf" style="text-transform:uppercase"></div></div>
+    <div class="row" style="gap:10px"><div style="flex:2"><label>Indirizzo</label><input id="m_addr"></div><div style="flex:1"><label>CAP</label><input id="m_cap" inputmode="numeric"></div></div>
+    <div class="row" style="gap:10px"><div style="flex:2"><label>Comune</label><input id="m_city"></div><div style="flex:1"><label>Prov.</label><input id="m_prov" maxlength="2" style="text-transform:uppercase"></div></div>
+    <div class="row" style="gap:10px"><div style="flex:1"><label>Regime</label><select id="m_regime"><option value="RF01">Ordinario</option><option value="RF19">Forfettario</option></select></div><div style="flex:1"><label>IVA abituale</label><select id="m_vat"><option value="22">22%</option><option value="10">10% (bar, ristoranti, alberghi)</option><option value="4">4%</option><option value="0">0% (forfettario / esente)</option></select></div></div>
+    <div class="row" style="gap:10px"><div style="flex:1"><label>E-post</label><input id="m_email" type="email"></div><div style="flex:1"><label>Telefono</label><input id="m_phone" inputmode="tel"></div></div>
+    <label>PEC (per le comunicazioni fiscali)</label><input id="m_pec" type="email">
+    <label>Chi accetta il mandato (nome e cognome del titolare o legale rappresentante)</label><input id="m_by">
+    <div class="card" style="background:var(--neutral);font-size:13px;line-height:1.5"><b>Mandato di fatturazione</b> (versione 2026-12). L'esercente incarica Gatebill (risarcimento.net S.r.l., P.IVA 04080050927) di emettere per suo conto, ai sensi dell'art. 21, comma 1, DPR 633/1972, le fatture elettroniche relative ai pagamenti con carta dei clienti che ne fanno richiesta attraverso Gatebill, con numerazione in sezionale dedicato (serie GB), e di trasmetterle al Sistema di Interscambio. L'esercente resta responsabile dei dati fiscali comunicati e dell'annotazione nei propri registri; Gatebill gli consegna copia di ogni fattura e ogni mese manda a chi gli tiene la contabilità l'elenco delle fatture, con gli importi da scorporare dai corrispettivi già pronti. Il mandato è gratuito e revocabile in ogni momento. <a href="https://gatebill.it/mandato.html" target="_blank" rel="noopener">Testo completo</a>.</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="m_ok" style="width:auto;margin-top:4px"> <span>Accetto il mandato e dichiaro di poter impegnare l'attività.</span></label>
+    <div class="row" style="margin-top:12px"><button class="primary" id="go">Registra l'attività</button></div></div>`;
+  $("#go").onclick = async () => {
+    const piva = $("#m_piva").value.replace(/\D/g, "");
+    if (!pivaOk(piva)) return toast("Partita IVA non valida");
+    if (!$("#m_ok").checked || $("#m_by").value.trim().length < 3) return toast("Serve il nome di chi accetta il mandato e la spunta");
+    const body = { platform: "web", piva, cf: $("#m_cf").value || null, name: $("#m_name").value, address: $("#m_addr").value, cap: $("#m_cap").value, city: $("#m_city").value, province: $("#m_prov").value,
+      regime_fiscale: $("#m_regime").value, vat_rate_default: Number($("#m_vat").value), email: $("#m_email").value, phone: $("#m_phone").value, pec: $("#m_pec").value, accept: true, accepted_by: $("#m_by").value.trim(), label: "registrazione web" };
+    $("#go").disabled = true;
+    const r = await fetch(`${FN_POS}/register`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
+    if (r.error) { $("#go").disabled = false; return toast(r.error); }
+    main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Grazie, ${esc(body.name)}</h1>
+      <div class="msg ok">${r.status === "active" ? "La tua attività è attiva: le fatture al tap partono subito." : "Attività registrata. Gatebill verifica i dati e ti attiva, di solito entro un giorno lavorativo: ti scriviamo a " + esc(body.email || "l'indirizzo indicato") + "."}</div>
+      <p>Poi: se hai un Nexi SmartPOS, installa <b>Gatebill Cassa</b> dal marketplace del terminale e accedi con la stessa partita IVA. Negli altri casi ti contattiamo noi.</p>
+      <p class="hint">Codice della registrazione: <code>${esc(String(r.merchant_id).slice(0, 8))}</code></p></div>`;
+  };
+}
+
+// ------------------------------------------------------------------ operazioni Gatebill: esercenti da attivare
+async function viewOps() {
+  main.innerHTML = `<h1>Säljare</h1><div id="opsBox"><div class="empty">Laddar…</div></div>`;
+  const r = await api("ops/merchants", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  if (r.error) { $("#opsBox").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  const st = { pending: "Da attivare", active: "Attivo", suspended: "Sospeso" };
+  const rows = (r.merchants ?? []).map((m) => {
+    const inv = Object.entries(m.invoices ?? {}).map(([k, v]) => `${v} ${k}`).join(", ") || "—";
+    const dev = (m.pos_devices ?? []).map((d) => `${d.platform}${d.label ? " · " + esc(d.label) : ""}`).join("<br>") || "—";
+    return `<tr><td>${esc(m.name)}<br><span class="sub">P.IVA ${esc(m.piva)}${m.city ? " · " + esc(m.city) : ""}</span></td><td>${esc(m.email ?? "")}<br><span class="sub">${esc(m.phone ?? "")}</span></td><td>${dev}</td><td>${esc(m.mandate_accepted_by ?? "—")}<br><span class="sub">${m.mandate_accepted_at ? dmy(m.mandate_accepted_at) : ""}</span></td><td>${inv}</td><td><span class="chip ${m.status === "active" ? "matched_auto" : m.status === "pending" ? "exception" : "imported"}">${st[m.status] ?? m.status}</span></td>
+      <td>${m.status !== "active" ? `<button class="primary" data-act="active" data-id="${m.id}">Attiva</button>` : `<button data-act="suspended" data-id="${m.id}">Sospendi</button>`}</td></tr>`;
+  }).join("");
+  $("#opsBox").innerHTML = rows ? `<table><thead><tr><th>Esercente</th><th>Contatti</th><th>Terminali</th><th>Mandato</th><th>Fatture</th><th>Stato</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">Nessun esercente registrato.</div>`;
+  $("#opsBox").querySelectorAll("button[data-act]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    const x = await api("ops/activate", { merchant_id: b.dataset.id, status: b.dataset.act }, { fn: FN_ACCOUNT, quiet: true });
+    if (x.error) { toast(x.error); b.disabled = false; return; }
+    toast(`${x.updated.name}: ${st[x.updated.status]}`); viewOps();
+  });
+}
+
+// ------------------------------------------------------------------ mese
+async function viewMonth() {
+  const ym = session_.get("gb.month") || thisMonth();
+  const { from, to } = monthRange(ym);
+  main.innerHTML = `<h1>${esc(tenant.name)}</h1>
+    <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Exportera CSV</button>${SE() ? `<button id="sie">Exportera SIE (Fortnox)</button>` : ""}<button id="run">Uppdatera matchningar</button></div>
+    <div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
+  $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewMonth(); };
+  $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Klart: ${r.matched_auto + r.matched_periodic} matchade, ${r.exceptions_opened} nya avvikelser`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
+
+  const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+      .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
+    sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
+    loadFolders(),
+  ]);
+  if (error) { main.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(error.message)}</div>`); return; }
+  const m = met ?? {};
+  $("#tiles").innerHTML = `
+    <div class="tile"><b>${m.transactions ?? rows.length}</b><small>Transaktioner i månaden</small></div>
+    <div class="tile good"><b>${m.auto_match_pct != null ? m.auto_match_pct + "%" : "—"}</b><small>Automatisk matchning</small></div>
+    <div class="tile good"><b>${m.invoice_recovery_pct != null ? m.invoice_recovery_pct + "%" : "—"}</b><small>Med underlag</small></div>
+    <div class="tile"><b>${m.vat_documented != null ? eur(m.vat_documented) : "—"}</b><small>Moms med underlag</small></div>
+    <div class="tile warn"><b>${m.exceptions_open ?? 0}</b><small>Öppna avvikelser</small></div>
+    ${LANG === "sv" ? "" : `<div class="tile"><b>${m.in_network ?? 0}</b><small>In rete Telepass</small></div>`}`;
+  if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Inga transaktioner den här månaden. Ladda upp ett kontoutdrag under ”Importera”.</div>`; return; }
+  $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Datum</th><th>Transaktion</th><th>Säljare</th><th class="num">Belopp</th><th>Underlag</th><th>Status</th><th>Projekt/resa</th></tr></thead><tbody>${rows.map((t) => {
+    const mt = (t.matches ?? [])[0]; const d = mt?.document;
+    const doc = d ? `<a href="#/doc/${d.id}" title="Öppna underlaget">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · att bekräfta" : ""}</span>`
+      : `<a href="#/pag/${t.id}" title="Det banken vet om betalningen" class="sub">${t.tipo === "transfer" ? "Överföring" : t.tipo && t.tipo.startsWith("card_") ? "Kortbetalning" : "Transaktion"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· underlag saknas</span>`}`;
+    const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${STATUS[t.status] ?? t.status}</span>`;
+    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+  wireFolderCells($("#table"), folders, () => viewMonth());
+
+  $("#export").onclick = () => {
+    const lines = [["datum", "transaktion", "säljare", "belopp", "valuta", "underlag", "leverantör", "underlagsdatum", "moms", "status"].join(";")];
+    for (const t of rows) { const d = (t.matches ?? [])[0]?.document; lines.push([t.booking_date, t.raw_description, t.merchant?.canonical_name ?? t.counterparty_name ?? "", String(t.amount).replace(".", ","), t.currency, d ? (d.kind === "receipt" ? "kvitto" : d.number ?? "faktura") : "", d?.supplier_name ?? "", d?.doc_date ?? "", d?.vat_amount != null ? String(d.vat_amount).replace(".", ",") : "", t.in_network ? "i nätverket" : t.kind ? (KIND[t.kind] ?? t.kind) : STATUS[t.status]].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + lines.join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `gatebill-${ym}.csv`; a.click();
+  };
+  if ($("#sie")) $("#sie").onclick = () => { const r = sieExport(rows, ym, folders); toast(`SIE-fil: ${r.vouchers} verifikationer${r.missing ? `, ${r.missing} utan underlag` : ""}`); };
+}
+
+// ------------------------------------------------------------------ SIE 4 för Fortnox (Sverige)
+// En verifikation per utgift: kostnadskonto enligt BAS (efter kategori), ingående moms 2641 och
+// motkonto för kortet (2890 som standard, settings.bas_credit). Projekt och resor följer med som
+// objekt i dimension 6 (Projekt i Fortnox). Filen är i PC8 (CP437), som SIE kräver.
+const BAS = {
+  fuel: ["5611", "Drivmedel för personbilar"], parking: ["5619", "Övriga personbilskostnader"], toll: ["5619", "Övriga personbilskostnader"],
+  restaurant: ["6071", "Representation, avdragsgill"], hotel: ["5831", "Kost och logi i Sverige"], rail: ["5810", "Biljetter"], air: ["5810", "Biljetter"],
+  taxi: ["5800", "Resekostnader"], car_sharing: ["5820", "Hyrbilskostnader"], retail: ["5460", "Förbrukningsmaterial"], software: ["5420", "Programvaror"],
+  telecom: ["6212", "Mobiltelefon"], utilities: ["5020", "El för belysning"], professional: ["6550", "Konsultarvoden"], other: ["6990", "Övriga externa kostnader"],
+};
+function sieExport(rows, ym, folders = []) {
+  const credit = String(tenant.settings?.bas_credit ?? "2890");
+  const accounts = new Map([["2641", "Debiterad ingående moms"], [credit, credit === "1930" ? "Företagskonto" : "Övriga kortfristiga skulder"]]);
+  const q = (t) => `"${String(t ?? "").replace(/["\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 100)}"`;
+  const amt = (n) => (Math.round(n * 100) / 100).toFixed(2);
+  const day = (d) => d.replaceAll("-", "");
+  const vers = [], objects = new Map(); let n = 0, missing = 0, skipped = 0;
+  for (const t of [...rows].sort((a, b) => a.booking_date.localeCompare(b.booking_date))) {
+    const gross = -Number(t.amount);
+    if (!(gross > 0) || t.kind || t.currency !== "SEK") { skipped++; continue; }   // bara utgifter i SEK; löner, skatter, överföringar hör inte hit
+    const d = (t.matches ?? [])[0]?.document;
+    const vat = d?.vat_amount != null ? Math.min(Number(d.vat_amount), gross) : 0;
+    const [acc, accName] = BAS[t.merchant?.category] ?? BAS.other;
+    accounts.set(acc, accName);
+    const f = folders.find((x) => x.id === t.folder_id);
+    const obj = f ? (f.code || f.id.slice(0, 8)) : null;
+    if (obj) objects.set(obj, f.name);
+    const who = t.merchant?.canonical_name ?? t.counterparty_name ?? t.raw_description;
+    const text = d ? `${who} ${d.kind === "receipt" ? "kvitto" : "faktura"} ${d.number ?? ""}` : `${who} UNDERLAG SAKNAS`;
+    if (!d) missing++;
+    n++;
+    vers.push(`#VER "A" ${n} ${day(t.booking_date)} ${q(text)}\n{\n` +
+      `   #TRANS ${acc} {${obj ? `6 ${q(obj)}` : ""}} ${amt(gross - vat)}\n` +
+      (vat > 0 ? `   #TRANS 2641 {} ${amt(vat)}\n` : "") +
+      `   #TRANS ${credit} {} ${amt(-gross)}\n}`);
+  }
+  const y = ym.slice(0, 4), org = String(tenant.piva ?? "").replace(/^(\d{6})(\d{4})$/, "$1-$2");
+  const head = ["#FLAGGA 0", `#PROGRAM "Gatebill" 1.0`, "#FORMAT PC8", `#GEN ${day(new Date().toISOString().slice(0, 10))}`, "#SIETYP 4",
+    org ? `#ORGNR ${org}` : null, `#FNAMN ${q(tenant.name)}`, `#RAR 0 ${y}0101 ${y}1231`, "#VALUTA SEK",
+    ...[...accounts].sort().map(([k, v]) => `#KONTO ${k} ${q(v)}`),
+    objects.size ? `#DIM 6 "Projekt"` : null, ...[...objects].map(([k, v]) => `#OBJEKT 6 ${q(k)} ${q(v)}`)].filter(Boolean);
+  const text = (head.join("\n") + "\n" + vers.join("\n") + "\n").replace(/\n/g, "\r\n");
+  // PC8 = IBM-teckentabell 437: å ä ö Å Ä Ö é ü och resten som "?"
+  const cp = { "å": 0x86, "ä": 0x84, "ö": 0x94, "Å": 0x8F, "Ä": 0x8E, "Ö": 0x99, "é": 0x82, "É": 0x90, "ü": 0x81, "Ü": 0x9A, "–": 0x2D, "—": 0x2D, "’": 0x27 };
+  const bytes = new Uint8Array([...text].map((ch) => ch.charCodeAt(0) < 128 ? ch.charCodeAt(0) : (cp[ch] ?? 0x3F)));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" })); a.download = `gatebill-${ym}.se`; a.click();
+  return { vouchers: n, missing, skipped, text };
+}
+
+// ------------------------------------------------------------------ nuova azienda (da dentro la app)
+// Per chi è già entrato: niente nuovo utente né password. L'azienda di prova non chiede P.IVA né SdI
+// e le sue fatture non partono mai: serve a provare import, cartelle, simulatore con dati propri.
+function viewNewCompany() {
+  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Nytt företag</h1>
+    <p class="lead">Det läggs till ditt konto (${esc(session.user.email)}): du blir administratör och väljer det i menyn högst upp.</p>
+    <label>Företagsnamn</label><input type="text" id="n_name" style="width:100%" placeholder="t.ex. Lindqvist Transport AB">
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400"><input type="checkbox" id="n_test" checked style="margin-top:3px"> <span><b>Testföretag</b><br><span class="hint">${LANG === "sv" ? "Utan organisationsnummer: bara för att prova appen." : "Senza partita IVA e senza codice SdI. Nessuna fattura viene trasmessa all'Agenzia delle Entrate."}</span></span></label>
+    <div id="n_real" hidden>${LANG === "sv" ? `
+      <label>Organisationsnummer</label><input type="text" id="n_piva" inputmode="numeric" maxlength="11" placeholder="556036-0793">` : `
+      <label>Partita IVA</label><input type="text" id="n_piva" inputmode="numeric" maxlength="13" placeholder="11 cifre">
+      <div class="row"><div><label>Codice destinatario SdI</label><input type="text" id="n_sdi" maxlength="7" style="width:130px"></div><div><label>oppure PEC</label><input type="email" id="n_pec"></div></div>`}
+    </div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="n_go">Skapa företaget</button>${tenant ? `<button id="n_back">Avbryt</button>` : ""}</div></div>`;
+  $("#n_test").onchange = () => { $("#n_real").hidden = $("#n_test").checked; };
+  if ($("#n_back")) $("#n_back").onclick = () => history.back();
+  $("#n_go").onclick = async () => {
+    const test = $("#n_test").checked;
+    const body = LANG === "sv"
+      ? { name: $("#n_name").value.trim(), test, country: "SE", piva: test ? undefined : $("#n_piva").value.trim() }
+      : { name: $("#n_name").value.trim(), test, piva: test ? undefined : $("#n_piva").value.trim(), sdi_code: test ? undefined : $("#n_sdi").value.trim(), pec: test ? undefined : $("#n_pec").value.trim() };
+    if (body.name.length < 2) return toast("Företagsnamn saknas");
+    $("#n_go").disabled = true;
+    const r = await api("tenant-new", body, { fn: FN_ACCOUNT, quiet: true });
+    if (r.error) { $("#n_go").disabled = false; return toast(r.error); }
+    store.set("gb.tenant", r.tenant_id);
+    tenants = []; await loadTenants();
+    toast(`${r.name}: skapat`);
+    location.hash = "#/importa";
+  };
+}
+
+// ------------------------------------------------------------------ progetti e trasferte
+// Una cartella raccoglie i movimenti di un progetto (cantiere, commessa, cliente) o di una trasferta.
+// Regola automatica: «chi ha pagato e quando» (persona = titolare della carta, dal… al…).
+// Spostare a mano un movimento vince sulla regola (folder_manual).
+const FKIND = { project: "Projekt", trip: "Resa" };
+const CATEGORY_LABEL = { toll: "Vägavgifter och broar", parking: "Parkering", fuel: "Drivmedel", restaurant: "Måltider", hotel: "Hotell", rail: "Tåg", taxi: "Taxi", car_sharing: "Hyrbil och bilpool", air: "Flyg", retail: "Inköp", software: "Programvara och tjänster online", telecom: "Telefoni", utilities: "El och lokal", professional: "Tjänster", other: "Övrigt" };
+async function loadFolders() {
+  const { data } = await sb.from("folders").select("id, kind, code, name, client, person, date_from, date_to, budget, notes, closed, created_at").eq("tenant_id", tenant.id).order("created_at", { ascending: false });
+  return data ?? [];
+}
+function folderChip(folders, id) {
+  const f = folders.find((x) => x.id === id);
+  return f ? `<a class="chip ${f.kind === "trip" ? "rete" : "closed"}" href="#/cartella/${f.id}" title="${FKIND[f.kind]}">${esc(f.code ? f.code + " · " : "")}${esc(f.name.length > 26 ? f.name.slice(0, 25) + "…" : f.name)}</a> <button class="sub fmove" title="Flytta" style="border:0;background:none;padding:0 2px;cursor:pointer">✎</button>`
+    : (folders.length ? `<button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Koppla</button>` : `<span class="sub">—</span>`);
+}
+function folderOptions(folders, cur) {
+  const group = (k) => folders.filter((f) => f.kind === k && !f.closed).map((f) => `<option value="${f.id}" ${f.id === cur ? "selected" : ""}>${esc(f.code ? f.code + " · " : "")}${esc(f.name)}</option>`).join("");
+  return `<option value="">Inget projekt</option><optgroup label="Progetti">${group("project")}</optgroup><optgroup label="Trasferte">${group("trip")}</optgroup>`;
+}
+function wireFolderCells(root, folders, after) {
+  root.onclick = async (e) => {
+    const b = e.target.closest(".fmove"); if (!b) return;
+    const cell = b.closest(".fcell");
+    cell.innerHTML = `<select class="fsel" style="max-width:220px">${folderOptions(folders, cell.dataset.f)}</select>`;
+    const sel = $(".fsel", cell); sel.focus();
+    sel.onchange = async () => {
+      const { error } = await sb.from("transactions").update({ folder_id: sel.value || null, folder_manual: true }).eq("id", cell.dataset.t);
+      if (error) return toast(error.message);
+      toast(sel.value ? "Flyttad till projektet/resan" : "Borttagen ur projektet/resan"); after();
+    };
+  };
+}
+function folderTotals(txs) {
+  const docOf = (t) => (t.matches ?? []).find((m) => m.status === "auto" || m.status === "confirmed")?.document;
+  const out = txs.filter((t) => Number(t.amount) < 0);
+  const tot = out.reduce((a, t) => a - Number(t.amount), 0);
+  const withDoc = out.filter((t) => docOf(t) || t.in_network || t.kind).length;
+  const vat = out.reduce((a, t) => a + Number(docOf(t)?.vat_amount ?? 0), 0);
+  return { n: out.length, tot, withDoc, missing: out.length - withDoc, vat };
+}
+async function viewFolders() {
+  main.innerHTML = `<h1>Projekt och resor</h1>
+    <p class="lead">Varje utgift på rätt ställe, av sig själv: för en resa räcker det att ange vem som reser och vilka dagar, så hamnar alla betalningar med hens kort de dagarna där. För ett projekt kan du göra likadant, eller flytta utgifterna för hand från Månad.</p>
+    <div class="row" style="margin-bottom:12px"><button class="primary" id="newT">Ny resa</button><button id="newP">Nytt projekt</button></div>
+    <div id="form"></div><div id="list"><div class="empty">Laddar…</div></div>`;
+  const [folders, { data: txs, error }, { data: holders }] = await Promise.all([
+    loadFolders(),
+    sb.from("transactions").select("id, amount, folder_id, in_network, kind, matches(status, document:documents(id, vat_amount))").eq("tenant_id", tenant.id).not("folder_id", "is", null).limit(5000),
+    sb.from("transactions").select("card_holder").eq("tenant_id", tenant.id).not("card_holder", "is", null).limit(5000),
+  ]);
+  if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const people = [...new Set((holders ?? []).map((h) => h.card_holder))].sort();
+  $("#newT").onclick = () => folderForm("trip", people);
+  $("#newP").onclick = () => folderForm("project", people);
+  if (!folders.length) { $("#list").innerHTML = `<div class="empty">Inga projekt eller resor än. Skapa en resa: vem som reser och från… till…, så kommer utgifterna av sig själva.</div>`; return; }
+  const card = (f) => {
+    const s = folderTotals((txs ?? []).filter((t) => t.folder_id === f.id));
+    const when = f.date_from ? `${dmy(f.date_from)}${f.date_to && f.date_to !== f.date_from ? " – " + dmy(f.date_to) : ""}` : "";
+    return `<a class="tile" href="#/cartella/${f.id}" style="text-decoration:none;color:inherit;${f.closed ? "opacity:.6" : ""}">
+      <small>${esc([f.code, f.client, f.person, when].filter(Boolean).join(" · "))}${f.closed ? " · stängd" : ""}</small>
+      <span style="display:block;font-weight:600;margin:4px 0 6px">${esc(f.name)}</span>
+      <b>${eur(s.tot)}</b><small>${s.n} utgifter · ${s.missing ? `<span style="color:var(--warn)">${s.missing} utan underlag</span>` : "alla med underlag"}</small>
+      ${f.budget ? `<small>${Math.round(s.tot / Number(f.budget) * 100)}% av budgeten på ${eur(f.budget)}</small>` : ""}</a>`;
+  };
+  const sec = (k, title) => { const l = folders.filter((f) => f.kind === k); return l.length ? `<h2>${title}</h2><div class="tiles">${l.map(card).join("")}</div>` : ""; };
+  $("#list").innerHTML = sec("trip", "Resor") + sec("project", "Projekt");
+}
+function folderForm(kind, people, f = null) {
+  const box = $("#form");
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Ändra" : kind === "trip" ? "Ny resa" : "Nytt projekt"}</h2>
+    <label>Namn</label><input type="text" id="f_name" style="width:100%" value="${esc(f?.name ?? "")}" placeholder="${kind === "trip" ? "t.ex. Göteborg, kund Alfa" : "t.ex. Bygget Hornsgatan 12"}">
+    <div class="row" style="margin-top:4px">
+      <div><label>Kod (valfri)</label><input type="text" id="f_code" value="${esc(f?.code ?? "")}" placeholder="${kind === "trip" ? "T-01" : "P-104"}" style="width:110px"></div>
+      ${kind === "project" ? `<div><label>Kund (valfri)</label><input type="text" id="f_client" value="${esc(f?.client ?? "")}"></div><div><label>Budget kr (valfri)</label><input type="number" id="f_budget" min="0" step="1" value="${f?.budget ?? ""}" style="width:130px"></div>` : ""}
+    </div>
+    <div class="row" style="margin-top:4px">
+      <div><label>${kind === "trip" ? "Vem som reser (kortinnehavare)" : "Ansvarig (valfri)"}</label><input type="text" id="f_person" list="f_people" value="${esc(f?.person ?? "")}"><datalist id="f_people">${people.map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div>
+      <div><label>Från</label><input type="date" id="f_from" value="${f?.date_from ?? ""}"></div>
+      <div><label>Till</label><input type="date" id="f_to" value="${f?.date_to ?? ""}"></div>
+    </div>
+    <p class="hint">Med person och datum hamnar betalningarna med hens kort de dagarna här av sig själva, även de som kommer senare.${kind === "project" ? " Utan det flyttar du utgifterna för hand från Månad." : ""}</p>
+    <div class="row"><button class="primary" id="f_save">${f ? "Spara" : "Skapa"}</button><button id="f_cancel">Avbryt</button></div></div>`;
+  $("#f_cancel").onclick = () => { box.innerHTML = ""; };
+  $("#f_save").onclick = async () => {
+    const v = (id) => ($(id)?.value ?? "").trim() || null;
+    const row = { tenant_id: tenant.id, kind, name: v("#f_name"), code: v("#f_code"), client: v("#f_client"), person: v("#f_person"), date_from: v("#f_from"), date_to: v("#f_to") || v("#f_from"), budget: v("#f_budget") ? Number(v("#f_budget")) : null };
+    if (!row.name) return toast("Namn saknas");
+    if (kind === "trip" && (!row.person || !row.date_from)) return toast("En resa behöver vem som reser och avresedatum");
+    $("#f_save").disabled = true;
+    const q = f ? sb.from("folders").update(row).eq("id", f.id).select("id").single() : sb.from("folders").insert(row).select("id").single();
+    const { data, error } = await q;
+    if (error) { $("#f_save").disabled = false; return toast(error.message); }
+    location.hash = `#/cartella/${data.id}`; if (f) viewFolder(data.id);
+  };
+}
+async function viewFolder(id) {
+  main.innerHTML = `<div class="empty">Laddar…</div>`;
+  const [{ data: f, error }, { data: txs }, { data: holders }] = await Promise.all([
+    sb.from("folders").select("*").eq("id", id).maybeSingle(),
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, in_network, kind, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+      .eq("folder_id", id).in("matches.status", ["auto", "confirmed"]).order("booking_date").limit(2000),
+    sb.from("transactions").select("card_holder").eq("tenant_id", tenant.id).not("card_holder", "is", null).limit(5000),
+  ]);
+  if (error || !f) { main.innerHTML = `<div class="msg err">${esc(error?.message ?? "Projektet eller resan hittades inte")}</div>`; return; }
+  const s = folderTotals(txs ?? []);
+  const when = f.date_from ? `${dmy(f.date_from)}${f.date_to && f.date_to !== f.date_from ? " – " + dmy(f.date_to) : ""}` : "";
+  const byCat = {}; (txs ?? []).filter((t) => Number(t.amount) < 0).forEach((t) => { const k = CATEGORY_LABEL[t.merchant?.category] ?? "Övrigt"; byCat[k] = (byCat[k] ?? 0) - Number(t.amount); });
+  main.innerHTML = `<p><a href="#/cartelle">← Projekt och resor</a></p>
+    <h1>${esc(f.code ? f.code + " · " : "")}${esc(f.name)}</h1>
+    <p class="lead">${FKIND[f.kind]}${f.client ? " · kund " + esc(f.client) : ""}${f.person ? " · " + esc(f.person) : ""}${when ? " · " + when : ""}${f.closed ? " · stängd" : ""}</p>
+    <div class="tiles">
+      <div class="tile"><b>${eur(s.tot)}</b><small>Utgifter totalt</small></div>
+      <div class="tile good"><b>${s.withDoc}/${s.n}</b><small>Med underlag</small></div>
+      <div class="tile"><b>${eur(s.vat)}</b><small>Moms med underlag</small></div>
+      ${f.budget ? `<div class="tile ${s.tot > Number(f.budget) ? "warn" : ""}"><b>${Math.round(s.tot / Number(f.budget) * 100)}%</b><small>av budgeten på ${eur(f.budget)}</small></div>` : ""}
+    </div>
+    <div class="row" style="margin-bottom:12px"><button id="edit">Ändra</button><button id="csv">Exportera CSV</button><button id="close">${f.closed ? "Öppna igen" : "Stäng"}</button><button class="danger" id="del">Ta bort</button></div>
+    <div id="form"></div>
+    ${(txs ?? []).length ? `<div class="scroller"><table><thead><tr><th>Datum</th><th>Transaktion</th><th>Säljare</th><th>Vem</th><th class="num">Belopp</th><th>Underlag</th><th></th></tr></thead><tbody>${txs.map((t) => {
+      const d = (t.matches ?? [])[0]?.document;
+      const doc = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a>` : t.in_network ? `<span class="chip rete">I nätverket</span>` : `<a href="#/pag/${t.id}" class="sub">underlag saknas</a>`;
+      return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}</td><td>${esc(t.card_holder ?? "")}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td class="fcell" data-t="${t.id}" data-f="${id}"><button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Flytta</button></td></tr>`;
+    }).join("")}</tbody></table></div>` : `<div class="empty">Inga utgifter här. ${f.person && f.date_from ? "De kommer av sig själva när betalningarna med kortet för " + esc(f.person) + " de dagarna kommer in." : "Flytta dem från Månad med ”Koppla”."}</div>`}
+    ${Object.keys(byCat).length ? `<h2>Per kategori</h2><div class="card"><table style="min-width:0"><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  const folders = await loadFolders();
+  wireFolderCells(main.querySelector("tbody") ?? document.createElement("div"), folders, () => viewFolder(id));
+  const people = [...new Set((holders ?? []).map((h) => h.card_holder))].sort();
+  $("#edit").onclick = () => folderForm(f.kind, people, f);
+  $("#close").onclick = async () => { const { error } = await sb.from("folders").update({ closed: !f.closed }).eq("id", id); if (error) return toast(error.message); toast(f.closed ? "Öppnad igen" : "Stängd: inga nya utgifter läggs till"); viewFolder(id); };
+  $("#del").onclick = async () => {
+    const b = $("#del");
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Bekräfta: ta bort (utgifterna finns kvar i Månad)"; return; }
+    const { error } = await sb.from("folders").delete().eq("id", id); if (error) return toast(error.message);
+    toast("Borttagen"); location.hash = "#/cartelle";
+  };
+  $("#csv").onclick = () => {
+    const lines = [["data", "movimento", "esercente", "chi", "importo", "valuta", "documento", "iva", "cartella"].join(";")];
+    for (const t of txs ?? []) { const d = (t.matches ?? [])[0]?.document; lines.push([t.booking_date, t.raw_description, t.merchant?.canonical_name ?? t.counterparty_name ?? "", t.card_holder ?? "", String(t.amount).replace(".", ","), t.currency, d ? (d.number ?? d.kind) : "", d?.vat_amount != null ? String(d.vat_amount).replace(".", ",") : "", (f.code ? f.code + " " : "") + f.name].map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + lines.join("\n")], { type: "text/csv;charset=utf-8" })); a.download = `gatebill-${(f.code || f.name).replace(/[^A-Za-z0-9-]+/g, "-")}.csv`; a.click();
+  };
+}
+
+// ------------------------------------------------------------------ eccezioni
+async function viewExceptions() {
+  main.innerHTML = `<h1>Avvikelser</h1><p class="lead">En orsak per rad. Varje beslut lär systemet: nästa gång känns samma säljare igen av sig själv.</p><div id="list"><div class="empty">Laddar…</div></div>`;
+  const { data, error } = await sb.from("exceptions")
+    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
+    .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
+  if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  $("#excN").textContent = data.length || "";
+  if (data.length === 0) { $("#list").innerHTML = `<div class="empty">Inga öppna avvikelser. Alla utgifter har underlag eller väntar på det inom den tillåtna tiden.</div>`; return; }
+  $("#list").innerHTML = data.map((e) => {
+    const t = e.transaction; const m = t.merchant; const prop = (t.matches ?? []).find((x) => x.status === "proposed"); const req = e.requests ?? [];
+    const cand = e.candidate ? `<div class="cand">Förslag: <a href="#/doc/${e.candidate.id}">faktura ${esc(e.candidate.number ?? "")}</a> från ${esc(e.candidate.supplier_name ?? "")}, ${dmy(e.candidate.doc_date)}, ${eur(e.candidate.gross_amount, t.currency)}${e.candidate.supplier_piva ? ` · org.nr ${esc(e.candidate.supplier_piva)}` : ""}</div>` : "";
+    const reqs = req.length ? `<div class="hint">Förfrågningar: ${req.map((r) => `${r.target === "merchant" ? "säljare" : "anställd"} (${esc(r.recipient)}) · ${r.status === "queued" ? "i kö" : r.status}`).join("; ")}</div>` : "";
+    let actions = "";
+    if (prop) actions += `<button class="good" data-a="confirm" data-m="${prop.id}">Bekräfta matchningen</button> <button data-a="reject" data-m="${prop.id}">Avvisa</button> `;
+    if (e.reason === "merchant_unknown" || !m) actions += `<button data-a="identify">Ange säljaren</button> `;
+    if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
+    actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
+    return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
+      <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${dmy(t.booking_date)}</h3>
+      <p class="why">${esc(t.raw_description)}${t.card_holder ? ` · kort: ${esc(t.card_holder)}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</p>
+      ${cand}${reqs}
+      <div class="row" style="margin-top:8px">${actions}</div>
+      <div class="panel"></div>
+    </div>`;
+  }).join("");
+
+  $("#list").onclick = async (ev) => {
+    const b = ev.target.closest("button[data-a]"); if (!b) return;
+    const card = b.closest(".ex"); const eid = card.dataset.e; const tid = card.dataset.t; const panel = $(".panel", card);
+    const act = b.dataset.a;
+    try {
+      if (act === "confirm") { await api("decide", { action: "confirm_match", match_id: b.dataset.m }); toast("Matchningen bekräftad"); return viewExceptions(); }
+      if (act === "reject") { await api("decide", { action: "reject_match", match_id: b.dataset.m }); toast("Matchningen avvisad"); return viewExceptions(); }
+      if (act === "waive") { if (!confirm("Stänga utan underlag? Utgiften förblir utan underlag.")) return; await api("decide", { action: "close_exception", exception_id: eid, outcome: "waived" }); return viewExceptions(); }
+      if (act === "identify") {
+        panel.innerHTML = `<label>Säljarens namn</label><input type="text" id="mn" placeholder="t.ex. Taxi Göteborg"><label>Org.nr eller momsnummer (om du vet)</label><input type="text" id="mp"><label>E-post för fakturor (om du vet)</label><input type="text" id="me"><label><input type="checkbox" id="mni"> Ger inte faktura (bara kvitto)</label><div class="row" style="margin-top:8px"><button class="primary" id="mok">Spara</button></div>`;
+        $("#mok", panel).onclick = async () => {
+          const email = $("#me", panel).value.trim();
+          await api("decide", { action: "identify_merchant", transaction_id: tid, merchant: { name: $("#mn", panel).value.trim(), piva: $("#mp", panel).value.trim() || undefined, email: email && !/pec/i.test(email) ? email : undefined, pec: /pec/i.test(email) ? email : undefined, issues_invoice: $("#mni", panel).checked ? false : undefined } });
+          toast("Säljaren sparad: nästa gång känner jag igen den själv"); viewExceptions();
+        };
+        return;
+      }
+      if (act === "askMerchant" || act === "askEmployee") {
+        const target = act === "askMerchant" ? "merchant" : "employee";
+        panel.innerHTML = `<label>${target === "merchant" ? "Säljarens e-post" : "Den anställdes e-post"}</label><input type="email" id="to" value="${esc(b.dataset.to ?? "")}"><div class="row" style="margin-top:8px"><button class="primary" id="send">Skicka förfrågan</button></div><p class="hint">En enda förfrågan; påminnelser skickas automatiskt efter 7 och 14 dagar.</p>`;
+        $("#send", panel).onclick = async () => { const r = await api("send-request", { exception_id: eid, target, recipient: $("#to", panel).value.trim() }, { quiet: true }); if (r.error) { panel.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(r.error)}</div>`); return; } toast("Förfrågan skickad"); viewExceptions(); };
+        return;
+      }
+      if (act === "classify") {
+        const who = card.dataset.cp || "den här motparten";
+        panel.innerHTML = `<label>Vad är det?</label><select id="k">
+            <option value="payroll">Lön eller uppdragstagare</option>
+            <option value="payout">Utbetalning till kund (ersättning, återbetalning)</option>
+            <option value="owner">Ägare: uttag eller insättning</option>
+            <option value="tax">${LANG === "sv" ? "Skatter och avgifter (skattekontot)" : "Tasse e contributi (F24, INPS…)"}</option>
+            <option value="internal">Överföring mellan egna konton</option>
+            <option value="other">Annat: ingen utgift</option>
+          </select>
+          <label><input type="checkbox" id="rem" checked> Kom ihåg för ”${esc(who)}”: stäng även de andra öppna utgifterna mot denna motpart och alla framtida</label>
+          <label>Anteckning (valfri)</label><input type="text" id="kn">
+          <div class="row" style="margin-top:8px"><button class="primary" id="kok">Stäng</button></div>
+          <p class="hint">Ingen faktura begärs: transaktionen ligger kvar på kontot med sin typ, utanför utgifterna som behöver underlag.</p>`;
+        $("#kok", panel).onclick = async () => {
+          const r = await api("decide", { action: "classify", transaction_id: tid, kind: $("#k", panel).value, remember: $("#rem", panel).checked, note: $("#kn", panel).value.trim() || undefined });
+          toast(r.closed > 1 ? `Stängde ${r.closed} utgifter mot ${who}` : "Stängd: ingen utgift"); viewExceptions();
+        };
+        return;
+      }
+      if (act === "receipt") {
+        panel.innerHTML = `<label>Kvitto (foto eller PDF)</label><input type="file" id="f" accept="image/*,application/pdf"><label>Anteckning</label><input type="text" id="n"><div class="row" style="margin-top:8px"><button class="primary" id="up">Ladda upp och stäng</button></div><p class="hint">${LANG === "sv" ? "Ett kvitto räcker som underlag; för avdrag för moms ska det visa säljarens namn och momsbeloppet." : "Con il solo scontrino l'IVA non è detraibile: la spesa si chiude come documentata senza fattura."}</p>`;
+        $("#up", panel).onclick = async () => {
+          const f = $("#f", panel).files[0]; if (!f) return toast("Välj en fil");
+          const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+          const path = `${tenant.id}/${tid}/${crypto.randomUUID()}.${ext}`;
+          const { error: ue } = await sb.storage.from("receipts").upload(path, f, { contentType: f.type || "application/octet-stream" });
+          if (ue) return toast("Uppladdningen misslyckades: " + ue.message);
+          const { data: doc, error: de } = await sb.from("documents").insert({ tenant_id: tenant.id, kind: "receipt", doc_date: card.dataset.d, gross_amount: Math.abs(Number(card.dataset.amt)), currency: card.dataset.cur, storage_path: path, content_hash: path, source_ref: `exception:${eid}`, raw: { note: $("#n", panel).value || null } }).select("id").single();
+          if (de) return toast("Underlaget sparades inte: " + de.message);
+          await api("decide", { action: "close_exception", exception_id: eid, outcome: "receipt", document_id: doc.id, note: $("#n", panel).value || undefined });
+          toast("Stängd med kvitto"); viewExceptions();
+        };
+        return;
+      }
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ------------------------------------------------------------------ importa
+async function viewImport() {
+  const { data: accounts } = await sb.from("accounts").select("id, label, source, provider, last_synced_at").eq("tenant_id", tenant.id).eq("active", true).order("created_at");
+  main.innerHTML = `<h1>Importera</h1>
+    <div class="card"><h2 style="margin-top:0">Kontoutdrag (CSV eller XLSX)</h2>
+      <p class="lead">Ladda ner det från banken eller kortutgivaren och ladda upp det här. Samma utdrag två gånger skapar inga dubbletter.</p>
+      <label>Konto eller kort</label><select id="acc">${(accounts ?? []).map((a) => `<option value="${a.id}">${esc(a.label)}${a.last_synced_at ? ` · senast importerat ${dmy(a.last_synced_at)}` : ""}</option>`).join("")}</select>
+      ${(accounts ?? []).length ? "" : `<div class="msg info">Inget konto: lägg till det under Inställningar.</div>`}
+      <label>Fil</label><input type="file" id="stf" accept=".csv,.txt,.xlsx,.xls">
+      <label><input type="checkbox" id="pos"> Alla belopp i filen är positiva (kortutdrag: allt är utgifter)</label>
+      <div class="row" style="margin-top:10px"><button id="dry">Förhandsgranska</button><button class="primary" id="imp">Importera</button></div>
+      <div id="stres"></div></div>
+    <div class="card" ${LANG === "sv" ? "hidden" : ""}><h2 style="margin-top:0">Fatture elettroniche (XML FatturaPA)</h2>
+      <p class="lead">Gli XML delle fatture passive, scaricati dal cassetto fiscale o dal provider. Anche molti alla volta.</p>
+      <input type="file" id="xf" accept=".xml,text/xml" multiple>
+      <div class="row" style="margin-top:10px"><button class="primary" id="ximp">Importa fatture</button></div>
+      <div id="xres"></div></div>`;
+
+  const readFile = (f, asBase64) => new Promise((res, rej) => { const r = new FileReader(); r.onerror = rej; r.onload = () => res(asBase64 ? String(r.result).split(",")[1] : r.result); asBase64 ? r.readAsDataURL(f) : r.readAsText(f); });
+  const runImport = async (dry) => {
+    const f = $("#stf").files[0]; if (!f) return toast("Välj en fil");
+    const xlsx = /\.xlsx?$/i.test(f.name);
+    const content = await readFile(f, xlsx);
+    $("#stres").innerHTML = `<div class="msg info">Läser…</div>`;
+    try {
+      const r = await api("import-statement", { account_id: $("#acc").value, filename: f.name, content, encoding: xlsx ? "base64" : "text", format: xlsx ? "xlsx" : "csv", dry_run: dry, options: { all_positive_are_debits: $("#pos").checked || undefined } });
+      const rej = (r.rejected ?? []).slice(0, 10).map((x) => `<li>rad ${x.row}: ${esc(x.reason)}</li>`).join("");
+      $("#stres").innerHTML = dry
+        ? `<div class="msg ok">Förhandsgranskning: ${r.rows_ok} läsbara rader av ${r.rows_read}, ${r.rows_rejected} avvisade. Kolumner: ${esc(Object.entries(r.mapping).map(([k, v]) => `${k}=${v}`).join(", "))}</div>${rej ? `<ul class="hint">${rej}</ul>` : ""}`
+        : `<div class="msg ok">Importerade ${r.rows_imported} rader, ${r.rows_duplicate} fanns redan, ${r.rows_rejected} avvisade. Resultat: ${r.pipeline?.identified ?? 0} säljare igenkända, ${(r.pipeline?.matched_auto ?? 0) + (r.pipeline?.matched_periodic ?? 0)} matchade, ${r.pipeline?.exceptions_opened ?? 0} avvikelser.</div>${rej ? `<ul class="hint">${rej}</ul>` : ""}`;
+    } catch (e) { $("#stres").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  $("#dry").onclick = () => runImport(true);
+  $("#imp").onclick = () => runImport(false);
+  $("#ximp").onclick = async () => {
+    const files = [...$("#xf").files]; if (!files.length) return toast("Scegli uno o più XML");
+    $("#xres").innerHTML = `<div class="msg info">Lettura di ${files.length} file…</div>`;
+    try {
+      const documents = [];
+      for (const f of files) documents.push({ xml: await readFile(f, false), source_ref: f.name });
+      const r = await api("import-documents", { documents }, { fn: FN_DOCS });
+      $("#xres").innerHTML = `<div class="msg ok">${r.imported} fatture importate, ${r.duplicates} già presenti, ${r.rejected.length} non lette. Abbinati ora: ${(r.pipeline?.matched_auto ?? 0) + (r.pipeline?.matched_periodic ?? 0)}.</div>${r.rejected.length ? `<ul class="hint">${r.rejected.slice(0, 10).map((x) => `<li>${esc(files[x.index]?.name ?? x.index)}: ${esc(x.reason)}</li>`).join("")}</ul>` : ""}`;
+    } catch (e) { $("#xres").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+}
+
+// ------------------------------------------------------------------ metriche
+async function viewMetrics() {
+  main.innerHTML = `<h1>Statistik</h1><div id="m"><div class="empty">Laddar…</div></div>`;
+  let rows, title;
+  if (role === "partner") {
+    const { data, error } = await sb.rpc("pilot_metrics", { p_pilot: tenant.pilot });
+    if (error) { $("#m").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+    rows = data; title = "Tutti i clienti del pilot, aggregati";
+  } else {
+    const { data, error } = await sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).order("month", { ascending: false });
+    if (error) { $("#m").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+    rows = data; title = tenant.name;
+  }
+  if (!rows?.length) { $("#m").innerHTML = `<div class="empty">Ancora nessun dato.</div>`; return; }
+  $("#m").innerHTML = `<p class="lead">${esc(title)}. Calcolate dal sistema, non a mano.</p><div class="scroller"><table><thead><tr><th>Månad</th>${role === "partner" ? "<th class=num>Clienti</th>" : ""}<th class="num">Movimenti</th><th class="num">Fuori rete</th><th class="num">Automatico</th><th class="num">Con fattura</th><th class="num">Errati</th><th class="num">Eccezioni aperte</th><th class="num">Chiusura (gg)</th><th class="num">Richieste</th><th class="num">Ore risparmiate</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.month.slice(0, 7)}</td>${role === "partner" ? `<td class=num>${r.tenants}</td>` : ""}<td class="num">${r.transactions}</td><td class="num">${r.out_of_network}</td><td class="num">${r.auto_match_pct ?? "—"}%</td><td class="num">${r.invoice_recovery_pct ?? "—"}%</td><td class="num">${r.wrong_auto_matches}${r.wrong_auto_pct != null ? ` (${r.wrong_auto_pct}%)` : ""}</td><td class="num">${r.exceptions_open}</td><td class="num">${r.avg_close_days ?? "—"}</td><td class="num">${r.requests_sent}</td><td class="num">${r.hours_saved_per_tenant ?? r.hours_saved_estimate ?? "—"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+// ------------------------------------------------------------------ impostazioni
+async function viewSettings() {
+  const [{ data: accounts }, { data: members }, { data: invites }, { data: settings }] = await Promise.all([
+    sb.from("accounts").select("*").eq("tenant_id", tenant.id).order("created_at"),
+    sb.from("tenant_members").select("user_id, role, display_name, email").eq("tenant_id", tenant.id),
+    sb.from("tenant_invites").select("*").eq("tenant_id", tenant.id).is("claimed_at", null),
+    sb.from("matching_settings").select("*").eq("tenant_id", tenant.id).maybeSingle(),
+  ]);
+  const admin = role === "admin";
+  main.innerHTML = `<h1>Inställningar</h1><p class="hint" style="margin:-6px 0 12px">Appversion: ${esc(BUILD)} · <a href="#/nuova-azienda">+ Lägg till ett företag</a></p>
+    <div class="card"><h2 style="margin-top:0">Konton och kort</h2>
+      ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "kontoutdrag" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Inga konton.</div>`}
+      ${admin ? `<label>Nytt konto eller kort</label><div class="row"><input type="text" id="al" placeholder="t.ex. Företagskort SEB"><select id="ap"><option value="generic">Bank / kort</option>${LANG === "it" ? `<option value="tbusiness">Telepass TBusiness</option>` : ""}<option value="revolut">Revolut Business</option></select><button id="aadd">Lägg till</button></div>` : ""}</div>
+    ${admin ? `<div class="card" id="rvCard"><h2 style="margin-top:0">Revolut Business-kort: underlag utan att göra något</h2><p class="hint">Ett ögonblick…</p></div>` : ""}
+    <div class="card"><h2 style="margin-top:0">Personer</h2>
+      ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${m.role}</span></div>`).join("")}
+      ${(invites ?? []).map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(i.display_name ?? i.email)}</b><span class="hint">${esc(i.email)} · ${i.role} · inbjuden, inte inloggad än</span></div>`).join("")}
+      ${admin ? `<label>Bjud in</label><div class="row"><input type="text" id="in" placeholder="Namn"><input type="email" id="ie" placeholder="e-post"><select id="ir"><option value="employee">anställd</option><option value="ops">ekonomi</option><option value="admin">administratör</option></select><button id="iadd">Bjud in</button></div><p class="hint">Den som bjuds in loggar in med e-post och lösenord; den anställde får förfrågningarna till sin e-post.</p>` : ""}</div>
+    ${admin ? `<div class="card"><h2 style="margin-top:0">Matchning</h2>
+      <label>Gräns för automatisk matchning (poäng av 100)</label><input type="number" id="thr" value="${settings?.auto_threshold ?? 80}" min="50" max="100">
+      <label>Dagar att vänta på underlag innan en avvikelse öppnas</label><input type="number" id="grace" value="${settings?.document_grace_days ?? 7}" min="0" max="60">
+      <label><input type="checkbox" id="auto" ${settings?.auto_send_requests ? "checked" : ""}> Skicka förfrågningar till säljare automatiskt (annars väntar de i kö tills du skickar)</label>
+      <div class="row" style="margin-top:10px"><button class="primary" id="ssave">Spara</button></div></div>` : ""}
+    <div class="card"><h2 style="margin-top:0">Ditt lösenord</h2><div class="row"><input type="password" id="np" placeholder="Nytt lösenord (minst 8)"><button id="pw">Byt</button></div></div>`;
+  if (admin) {
+    $("#aadd").onclick = async () => { const { error } = await sb.from("accounts").insert({ tenant_id: tenant.id, label: $("#al").value.trim(), source: "statement", provider: $("#ap").value }); if (error) return toast(error.message); viewSettings(); };
+    $("#iadd").onclick = async () => { const { error } = await sb.from("tenant_invites").insert({ tenant_id: tenant.id, email: $("#ie").value.trim().toLowerCase(), role: $("#ir").value, display_name: $("#in").value.trim() || null, invited_by: session.user.id }); if (error) return toast(error.message); toast("Inbjudan sparad"); viewSettings(); };
+    $("#ssave").onclick = async () => { const { error } = await sb.from("matching_settings").upsert({ tenant_id: tenant.id, auto_threshold: Number($("#thr").value), document_grace_days: Number($("#grace").value), auto_send_requests: $("#auto").checked }); toast(error ? error.message : "Sparat"); };
+  }
+  $("#pw").onclick = async () => { const { error } = await sb.auth.updateUser({ password: $("#np").value }); toast(error ? error.message : "Lösenordet är bytt"); };
+  if (admin) revolutCard();
+}
+
+// ------------------------------------------------------------------ carta Revolut Business
+// Revolut avvisa Gatebill a ogni pagamento con la carta; se il negozio è in rete la fattura nasce da sola.
+// Collegamento una volta: certificato di Gatebill e indirizzo di ritorno in Revolut, poi il Client ID qui.
+async function revolutCard() {
+  const box = $("#rvCard"); if (!box) return;
+  const st = await api("status", { tenant_id: tenant.id }, { fn: FN_REVOLUT, method: "GET", quiet: true });
+  const c = st.connection;
+  const head = `<h2 style="margin-top:0">Revolut Business-kort: underlag utan att göra något</h2>`;
+  if (c?.status === "active") {
+    box.innerHTML = `${head}<div class="msg ok">Kopplat${c.sandbox ? " (test, sandbox)" : ""}. Varje kortbetalning kommer hit av sig själv; i butiker i nätverket skapas fakturan utan att du gör något.</div>
+      <p class="hint">Mottagna betalningar: ${st.payments}${c.last_event_at ? ` · senaste avisering ${esc(new Date(c.last_event_at).toLocaleString(LOC))}` : ""}</p>
+      <div class="row"><button id="rvOff">Koppla från</button></div>`;
+    $("#rvOff").onclick = async () => { const r = await api("disconnect", { tenant_id: tenant.id }, { fn: FN_REVOLUT, quiet: true }); toast(r.error ?? "Bortkopplat"); revolutCard(); };
+    return;
+  }
+  const cert = await fetch(`${FN_REVOLUT}/cert`, { headers: { apikey: KEY } }).then((x) => x.json()).catch(() => ({}));
+  box.innerHTML = `${head}
+    <p class="hint">Du betalar med Revolut Business-kortet och inget mer: ingen QR-kod, ingen dekal. Gatebill får betalningen och, om butiken är med i nätverket, skapas fakturan av sig själv. Kopplas en gång, från datorn, i tre steg.</p>
+    ${c?.status === "error" ? `<div class="msg err">Den senaste kopplingen misslyckades: ${esc(c.last_error ?? "")}</div>` : ""}
+    <ol style="padding-left:18px;line-height:1.5">
+      <li>Öppna <a href="https://business.revolut.com/settings/apis?tab=business-api" target="_blank" rel="noopener">Revolut Business → Inställningar → API</a> och lägg till ett API-certifikat.</li>
+      <li>I fältet <b>X509 public key</b> klistrar du in Gatebills certifikat <button id="rvCopyC" type="button">Kopiera certifikatet</button>; i <b>OAuth redirect URI</b> klistrar du in <code>${esc(st.redirect_uri ?? "")}</code> <button id="rvCopyR" type="button">Kopiera</button>. Sedan Continue.</li>
+      <li>Kopiera <b>Client ID</b> som Revolut visar och klistra in det här:</li>
+    </ol>
+    <textarea id="rvCert" readonly rows="3" style="width:100%;font:11px ui-monospace,monospace" hidden>${esc(cert.certificate ?? "")}</textarea>
+    <div class="row"><input id="rvId" placeholder="Client ID" value="${esc(c?.client_id ?? "")}" autocomplete="off"><button class="primary" id="rvGo">Koppla Revolut</button></div>
+    <label style="font-weight:400"><input type="checkbox" id="rvSb" ${c?.sandbox ? "checked" : ""}> Testkonto (Revolut sandbox)</label>`;
+  const copy = async (text, btn) => { try { await navigator.clipboard.writeText(text); btn.textContent = "Kopierat"; } catch { $("#rvCert").hidden = false; $("#rvCert").select(); } };
+  $("#rvCopyC").onclick = (e) => copy(cert.certificate ?? "", e.target);
+  $("#rvCopyR").onclick = (e) => copy(st.redirect_uri ?? "", e.target);
+  $("#rvGo").onclick = async () => {
+    const r = await api("connect", { tenant_id: tenant.id, client_id: $("#rvId").value.trim(), sandbox: $("#rvSb").checked }, { fn: FN_REVOLUT, quiet: true });
+    if (r.error) return toast(r.error);
+    store.set("gb.revolut", tenant.id);
+    location.href = r.consent_url; // Revolut chiede la conferma e torna su revolut.html con il codice
+  };
+}
+
+// Ritorno da Revolut (revolut.html → #/revolut?code=…): il codice vale due minuti, lo scambio subito.
+async function viewRevolutReturn() {
+  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const tid = store.get("gb.revolut") || tenant.id;
+  main.innerHTML = `<div class="card login"><h1>Revolut</h1><p class="lead">Kopplar kortet…</p></div>`;
+  if (q.get("error") || !q.get("code")) { main.innerHTML = `<div class="card login"><h1>Revolut</h1><div class="msg err">Revolut bekräftade inte kopplingen${q.get("error") ? ": " + esc(q.get("error")) : ""}.</div><p><a href="#/impostazioni">Tillbaka till inställningarna</a></p></div>`; return; }
+  const r = await api("exchange", { tenant_id: tid, code: q.get("code") }, { fn: FN_REVOLUT, quiet: true });
+  main.innerHTML = r.error
+    ? `<div class="card login"><h1>Revolut</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Tillbaka till inställningarna och försök igen</a></p></div>`
+    : `<div class="card login"><h1>Revolut kopplat</h1><div class="msg ok">Från och med nu kommer varje kortbetalning till Gatebill av sig själv. I butiker i nätverket skapas fakturan utan att du gör något; i andra väntar betalningen på sitt underlag som vanligt.</div><p><a href="#/mese"><button class="primary">Till månaden</button></a></p></div>`;
+}
+
+// ------------------------------------------------------------------ dipendente
+async function viewUpload(token) {
+  $("#nav").hidden = true;
+  main.innerHTML = `<div class="card login" style="margin-top:30px"><h1>En utgift behöver dig</h1><div id="u"><div class="hint">Laddar…</div></div></div>`;
+  const r = await fetch(`${FN}/employee-upload?token=${encodeURIComponent(token)}`, { headers: { apikey: KEY } });
+  const info = await r.json();
+  if (!r.ok) { $("#u").innerHTML = `<div class="msg err">${esc(info.error)}</div>`; return; }
+  if (info.already_answered) { $("#u").innerHTML = `<div class="msg ok">Tack, det finns redan ett svar för den här utgiften.</div>`; return; }
+  $("#u").innerHTML = `<p><b>${esc(info.company)}</b></p><p>${dmy(info.date)} · <b>${eur(info.amount, info.currency)}</b><br><span class="hint">${esc(info.description)}</span></p>
+    <p>${info.reason === "merchant_unknown" ? "Vi kan inte se var den här utgiften gjordes: ange säljaren och bifoga kvittot om du har det." : "Det har inte kommit något underlag för den här utgiften: bifoga kvittot, eller berätta vem vi ska fråga."}</p>
+    <label>Kvitto (foto eller PDF)</label><input type="file" id="f" accept="image/*,application/pdf" capture="environment">
+    <label>Säljare</label><input type="text" id="mn" placeholder="t.ex. Taxi 020">
+    <label>Anteckning</label><input type="text" id="n">
+    <div class="row" style="margin-top:12px"><button class="primary" id="send">Skicka</button></div><p class="hint">Det här är den enda förfrågan du får om den här utgiften.</p>`;
+  $("#send").onclick = async () => {
+    const fd = new FormData(); fd.append("token", token);
+    const f = $("#f").files[0]; if (f) fd.append("file", f);
+    fd.append("merchant_name", $("#mn").value); fd.append("note", $("#n").value);
+    $("#send").disabled = true;
+    const r2 = await fetch(`${FN}/employee-upload`, { method: "POST", headers: { apikey: KEY }, body: fd });
+    const out = await r2.json();
+    $("#u").innerHTML = r2.ok ? `<div class="msg ok">Tack, klart.</div>` : `<div class="msg err">${esc(out.error)}</div>`;
+  };
+}
+
+// ------------------------------------------------------------------ fattura al banco (QR del terminale)
+async function viewClaim(token) {
+  main.innerHTML = `<div class="card login"><h1>Fattura al banco</h1><p class="lead">Un attimo: dico al terminale che questa spesa è di ${esc(tenant.name)}…</p></div>`;
+  const r = await api("claim", { token }, { quiet: true, fn: FN_POS });
+  if (r.choose) {
+    main.innerHTML = `<div class="card login"><h1>Fattura al banco</h1><p class="lead">A quale azienda va intestata?</p>
+      <div class="row">${r.choose.map((c) => `<button class="primary" data-t="${c.tenant_id}">${esc(c.name)}</button>`).join(" ")}</div></div>`;
+    main.querySelectorAll("button[data-t]").forEach((b) => { b.onclick = async () => { tenant = tenants.find((t) => t.id === b.dataset.t) ?? tenant; viewClaim(token); }; });
+    return;
+  }
+  if (r.error) {
+    main.innerHTML = `<div class="card login"><h1>Fattura al banco</h1><div class="msg err">${esc(r.error)}</div><p class="hint">Se il codice è scaduto, chiedi al banco di ripetere l'operazione: il QR vale venti minuti.</p></div>`;
+    return;
+  }
+  // Online (checkout di un negozio web) la sessione nasce PRIMA del pagamento: qui si dice solo
+  // a chi va la fattura; nasce quando il negozio incassa. Al banco il terminale emette subito.
+  const online = !!r.online;
+  const back = online && r.return_url ? `<a href="${esc(r.return_url)}"><button class="primary">Torna al negozio e paga</button></a> ` : "";
+  main.innerHTML = `<div class="card login"><h1>Fatto</h1>
+    <p class="lead">${esc(r.merchant ?? "L'esercente")}${r.city ? `, ${esc(r.city)}` : ""} ${online ? "emetterà" : "emette"} la fattura di <b>${eur(r.amount, r.currency)}</b> intestata a <b>${esc(r.company)}</b>${online && r.order_ref ? ` (ordine ${esc(r.order_ref)})` : ""}.</p>
+    <p class="hint" id="claimState">${online ? "La fattura nasce quando il pagamento va a buon fine: la troverai nel mese, abbinata alla spesa. Niente da compilare." : "Il terminale sta emettendo la fattura…"}</p>
+    <div class="row" style="margin-top:12px" id="claimActions">${back}<a href="#/mese"><button>Till månaden</button></a></div></div>`;
+  if (online) return;
+  // Il telefono aspetta che il terminale emetta: appena c'è, il link alla copia di cortesia.
+  const started = Date.now();
+  const tick = async () => {
+    if (!location.hash.includes(token)) return;
+    const st = await api("claim-status", { token }, { quiet: true, fn: FN_POS, method: "GET" });
+    const state = $("#claimState"); if (!state) return;
+    if (st.status === "issued" && st.invoice) {
+      state.textContent = `Fattura ${st.invoice.number} del ${dmy(st.invoice.doc_date)}, ${eur(st.invoice.gross_amount, r.currency)}: è già in Gatebill, abbinata alla spesa.`;
+      if (st.invoice_url) $("#claimActions").insertAdjacentHTML("afterbegin", `<a href="${esc(st.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a> `);
+      return;
+    }
+    if (st.status === "declined" || st.status === "expired") { state.textContent = "Il terminale non ha emesso la fattura (operazione annullata o scaduta)."; return; }
+    if (Date.now() - started < 120_000) setTimeout(tick, 2500);
+    else state.textContent = "La fattura arriverà in Gatebill appena il terminale la emette: la troverai nel mese, abbinata alla spesa.";
+  };
+  setTimeout(tick, 2000);
+}
+
+// ------------------------------------------------------------------ adesivo nuovo (#/m/<codice> non ancora collegato)
+// Gli adesivi li stampa e li codifica Gatebill, tutti uguali. Chi li attacca al banco li tocca una volta
+// col proprio telefono e sceglie il negozio: da lì in poi l'adesivo è di quel negozio. Il negoziante non fa nulla.
+async function viewStickerAssign(code, st) {
+  const ops = await api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  if (!ops.ops) {
+    main.innerHTML = `<div class="card login"><h1>Adesivo in attivazione</h1><p class="lead">Questo adesivo Gatebill non è ancora collegato al negozio. Paga come al solito e chiedi lo scontrino: fra poco basterà appoggiare il telefono.</p><p class="hint">Adesivo n. ${esc(st.serial)} · ${esc(code)}</p></div>`;
+    return;
+  }
+  const r = await api("ops/merchants", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  const list = (r.merchants ?? []).filter((x) => x.status !== "suspended");
+  main.innerHTML = `<div class="card login"><h1>Collega l'adesivo</h1>
+    <p class="lead">Adesivo n. <b>${esc(st.serial)}</b> del lotto ${esc(st.batch)} (${esc(code)}). A quale negozio lo stai attaccando?</p>
+    ${list.length ? `<input id="stQ" placeholder="Cerca per nome, città o partita IVA" autocomplete="off">
+    <select id="stM" size="6" style="width:100%;margin-top:8px">${list.map((x) => `<option value="${x.id}">${esc(x.name)}${x.city ? " · " + esc(x.city) : ""}${x.piva ? " · " + esc(x.piva) : ""}</option>`).join("")}</select>
+    <div class="row" style="margin-top:12px"><button class="primary" id="stGo">Collega a questo negozio</button></div>` : `<div class="msg err">Nessun negozio registrato: prima registra l'esercente.</div>`}
+    <div id="stOut"></div></div>`;
+  if (!list.length) return;
+  $("#stQ").oninput = () => { const q = $("#stQ").value.toLowerCase(); [...$("#stM").options].forEach((o) => { o.hidden = q && !o.textContent.toLowerCase().includes(q); }); };
+  $("#stGo").onclick = async () => {
+    const id = $("#stM").value; if (!id) { $("#stOut").innerHTML = `<div class="msg err">Scegli il negozio dall'elenco</div>`; return; }
+    $("#stGo").disabled = true;
+    const out = await api("sticker-assign", { code, merchant_id: id }, { fn: FN_ACCOUNT, quiet: true });
+    $("#stGo").disabled = false;
+    $("#stOut").innerHTML = out.error ? `<div class="msg err">${esc(out.error)}</div>` : `<div class="msg ok">Fatto: da adesso l'adesivo n. ${esc(st.serial)} è di <b>${esc(out.merchant.name)}</b>. Prova: appoggia di nuovo il telefono, deve comparire il nome del negozio.</div>`;
+  };
+}
+
+// ------------------------------------------------------------------ adesivo tap-tap (#/m/<codice>): «ho pagato qui adesso»
+// Il cliente ha pagato col POS del negozio e ha toccato l'adesivo. Dice a chi va la fattura; l'importo
+// lo porta la banca (autorizzazione della carta) e la fattura nasce da sola, anche minuti dopo.
+async function viewTap(code) {
+  main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><p class="lead">Ett ögonblick…</p></div>`;
+  // Adesivo prodotto da Gatebill (8 caratteri): porta al codice del negozio, o va ancora collegato.
+  if (/^[A-Z0-9]{8}$/i.test(code)) {
+    const st = await api("sticker/" + code.toUpperCase(), {}, { quiet: true, fn: FN_ACCOUNT, method: "GET" });
+    if (st.error) { main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><div class="msg err">${esc(st.error)}</div></div>`; return; }
+    if (st.sticker.free) return viewStickerAssign(st.sticker.code, st.sticker);
+    code = st.merchant_code;
+  }
+  const m = await api("m/" + code, {}, { quiet: true, fn: FN_POS, method: "GET" });
+  if (m.error) { main.innerHTML = `<div class="card login"><h1>Fattura al tap</h1><div class="msg err">${esc(m.error)}</div></div>`; return; }
+  const who = tenant.kind === "person" ? "a te" : `a <b>${esc(tenant.name)}</b>`;
+  main.innerHTML = `<div class="card login"><h1>${esc(m.merchant.name)}</h1>
+    <p class="lead">${m.merchant.city ? esc(m.merchant.city) + ". " : ""}Hai appena pagato qui? La fattura va ${who}.</p>
+    ${tenants.length > 1 ? `<label>Intestata a</label><select id="tapTenant">${tenants.map((t) => `<option value="${t.id}" ${t.id === tenant.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
+    <label>${tenant.kind === "person" ? "Importo pagato (il negozio lo conferma)" : "Importo pagato (facoltativo: aiuta a trovare il pagamento)"}</label><input id="tapAmt" inputmode="decimal" placeholder="es. 12,30">
+    <div class="row" style="margin-top:12px"><button class="primary" id="tapGo">Sì, fattura ${tenant.kind === "person" ? "a me" : "alla mia azienda"}</button></div>
+    <p class="hint">${m.merchant.active ? (tenant.kind === "person" ? "Nessun altro gesto: il negozio conferma e il documento arriva nella tua app. Non si perde e non sbiadisce." : "Nessun altro gesto: appena la banca o il negozio confermano il pagamento, la fattura nasce e la trovi nel mese.") : "Questo esercente è in attesa di attivazione: il tocco resta registrato e la fattura parte all'attivazione."}</p></div>`;
+  $("#tapGo").onclick = async () => {
+    $("#tapGo").disabled = true; $("#tapGo").textContent = "Ett ögonblick…";
+    const tid = $("#tapTenant") ? $("#tapTenant").value : tenant.id;
+    const r = await api("tap", { code, tenant_id: tid, amount: $("#tapAmt").value }, { quiet: true, fn: FN_POS });
+    if (r.error) { viewTap(code); setTimeout(() => main.querySelector(".card")?.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(r.error)}</div>`), 50); return; }
+    const issued = r.status === "issued" && r.invoice;
+    if (r.status === "delivered") { main.innerHTML = `<div class="card login"><h1>Fatto</h1><p class="lead">Lo scontrino di ${esc(m.merchant.name)}${r.amount ? ` (<b>${eur(r.amount, "EUR")}</b>)` : ""} è nella tua app.</p><div class="row" style="margin-top:12px">${r.document_id ? `<a href="#/doc/${esc(r.document_id)}"><button class="primary">Apri lo scontrino</button></a> ` : ""}<a href="#/documenti"><button>I miei documenti</button></a></div></div>`; return; }
+    main.innerHTML = `<div class="card login"><h1>${issued ? "Fatto" : "Registrato"}</h1>
+      <p class="lead">${issued
+        ? `${esc(m.merchant.name)} ha emesso la fattura <b>${esc(r.invoice.number)}</b> di <b>${eur(r.amount, "EUR")}</b> intestata a <b>${esc(r.company)}</b>.`
+        : tenant.kind === "person"
+          ? `${esc(m.merchant.name)} ha ricevuto la tua richiesta: appena conferma l'importo, il documento intestato a <b>${esc(r.company)}</b> arriva qui, fra i tuoi documenti.`
+          : `Appena la banca o il negozio confermano il pagamento da ${esc(m.merchant.name)}, la fattura intestata a <b>${esc(r.company)}</b> nasce da sola${r.amount ? ` (${eur(r.amount, "EUR")})` : ""}. Di solito pochi minuti; la trovi nel mese, abbinata alla spesa.`}</p>
+      ${r.reason && !issued && r.status === "matched" ? `<div class="msg err">${esc(r.reason)}</div>` : ""}
+      <div class="row" style="margin-top:12px">${issued && r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener"><button class="primary">Apri la fattura</button></a> ` : ""}<a href="#/tocchi"><button>I miei tocchi</button></a> <a href="${tenant.kind === "person" ? "#/documenti" : "#/mese"}"><button>${tenant.kind === "person" ? "I miei documenti" : "Vai al mese"}</button></a></div></div>`;
+  };
+}
+// ------------------------------------------------------------------ documenti (#/documenti): fatture e scontrini ricevuti, i più recenti in alto
+async function viewDocs() {
+  main.innerHTML = `<div class="card"><h1>Underlag</h1><p class="hint">Laddar…</p></div>`;
+  const { data, error } = await sb.from("documents").select("id, kind, number, doc_date, supplier_name, gross_amount, currency, raw").eq("tenant_id", tenant.id).order("doc_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
+  if (error) { main.innerHTML = `<div class="card"><h1>Underlag</h1><div class="msg err">${esc(error.message)}</div></div>`; return; }
+  const label = (d) => d.kind === "receipt" ? "Kvitto" : d.kind === "self_invoice" ? "Självfaktura" : "Faktura";
+  const rows = (data ?? []).map((d) => `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><a href="#/doc/${d.id}" style="text-decoration:none;color:inherit;flex:1"><b>${esc(d.supplier_name ?? "")}</b><br><span class="hint">${label(d)}${d.number ? " nr " + esc(d.number) : ""} · ${dmy(d.doc_date)}</span></a><span style="text-align:right;white-space:nowrap">${eur(d.gross_amount, d.currency)}</span></li>`).join("");
+  main.innerHTML = `<div class="card"><h1>Underlag</h1>
+    ${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Inget än. Underlagen för dina utgifter hamnar här: kvitton, fakturor och kortbetalningar.</p>`}
+    </div>`;
+}
+async function viewTaps() {
+  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1><p class="hint">Laddar…</p></div>`;
+  const r = await api(`taps?tenant_id=${tenant.id}`, {}, { quiet: true, fn: FN_POS, method: "GET" });
+  const rows = (r.taps ?? []).map((t) => {
+    const st = { waiting: "In attesa della banca", matched: "Pagamento trovato", issued: "Fattura emessa", delivered: "Scontrino nell'app", expired: "Scaduto senza pagamento", cancelled: "Annullato" }[t.status] ?? t.status;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(t.pos_merchants?.name ?? "")}</b><br><span class="hint">${new Date(t.tapped_at).toLocaleString(LOC)} · ${st}${t.note ? " · " + esc(t.note) : ""}</span></span><span style="text-align:right">${t.issued_invoices ? `${esc(t.issued_invoices.number)}<br>${eur(t.issued_invoices.gross_amount, "EUR")}${t.invoice_url ? `<br><a href="${esc(t.invoice_url)}" target="_blank" rel="noopener">apri</a>` : ""}` : t.amount_hint ? eur(t.amount_hint, "EUR") : ""}</span></li>`;
+  }).join("");
+  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1>${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Nessun tocco ancora. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo.</p>`}<div class="row" style="margin-top:12px"><a href="#/mese"><button>Till månaden</button></a></div></div>`;
+}
+
+// ------------------------------------------------------------------ documento
+// Ogni riga del Mese si apre sul suo documento: la fattura elettronica leggibile
+// (dall'XML), lo scontrino caricato (file firmato), la fattura nata al tap (copia di
+// cortesia con l'intestazione dell'esercente). L'HTML arriva come JSON e vive in un
+// riquadro: il dominio supabase.co non lo servirebbe come pagina.
+// La riga utan underlag apre la ricevuta di pagamento (`#/pag/<id>`): i dati della
+// banca e, in chiaro, se il documento fiscale c'è, manca o non è dovuto.
+async function viewDoc(id, what = "document") {
+  if (SE()) return viewDocSE(id, what);
+  main.innerHTML = `<div class="docbar"><a href="#/mese"><button>← Månad</button></a><span class="sub" id="docTitle">${what === "payment" ? "Öppnar kortbetalningen…" : "Öppnar underlaget…"}</span><span id="docOpen"></span></div><div class="docframe" id="docFrame"></div>`;
+  // La fattura nata al tap ha la sua copia di cortesia a un indirizzo pubblico: si apre con un link vero,
+  // che funziona anche sui telefoni dove il riquadro o la scheda con il contenuto incollato non si aprono.
+  let r = null;
+  if (what !== "payment") {
+    const { data: d0 } = await sb.from("documents").select("raw").eq("id", id).maybeSingle();
+    if (d0?.raw?.courtesy_url) r = { url: d0.raw.courtesy_url, kind: "invoice" };
+  }
+  if (!r) r = what === "payment" ? await api("payment", { transaction_id: id }, { quiet: true, fn: FN_DOCS }) : await api("render", { document_id: id }, { quiet: true, fn: FN_DOCS });
+  if (r.error) { $("#docTitle").textContent = r.error; return; }
+  const frame = document.createElement("iframe");
+  frame.title = "Underlag"; frame.setAttribute("referrerpolicy", "no-referrer");
+  if (r.url) {
+    frame.src = r.url;
+    $("#docTitle").textContent = r.kind === "receipt" ? "Kvitto" : "Faktura";
+    $("#docOpen").innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener"><button class="primary">Öppna underlaget i helskärm</button></a>`;
+  } else {
+    if (r.sandbox) frame.setAttribute("sandbox", ""); // una email: niente script, niente form
+    frame.srcdoc = r.html;
+    $("#docTitle").textContent = r.title || "Underlag";
+    const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Öppna i en flik";
+    b.onclick = () => {
+      // Prima una scheda vuota aperta dal tocco (i telefoni la permettono), poi il contenuto; se il browser la blocca, si apre qui.
+      const w = window.open("", "_blank");
+      if (w) { w.document.open(); w.document.write(r.html); w.document.close(); }
+      else { const u = URL.createObjectURL(new Blob([r.html], { type: "text/html" })); location.href = u; }
+    };
+    $("#docOpen").appendChild(b);
+  }
+  $("#docFrame").appendChild(frame);
+}
+
+// Underlag och kortbetalning för företag i Sverige: kortet ritas här, på svenska, från databasen
+// (rader, moms per sats, org.nr, matchning). En uppladdad fil (foto/PDF) öppnas som vanligt via gatebill-docs.
+async function viewDocSE(id, what) {
+  main.innerHTML = `<div class="docbar"><a href="#/mese"><button>← Månad</button></a><span class="sub" id="docTitle">Laddar…</span><span id="docOpen"></span></div><div id="docSE"><div class="empty">Laddar…</div></div>`;
+  const kr = (n) => eur(n, "SEK");
+  const orgnr = (v) => { const d = String(v ?? "").replace(/^SE|01$/g, ""); return /^\d{10}$/.test(d) ? d.slice(0, 6) + "-" + d.slice(6) : (v ?? ""); };
+  let d = null, t = null;
+  if (what === "payment") {
+    const { data } = await sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, status, kind, raw, account:accounts(label), merchant:merchants(canonical_name, piva, city, category), folder:folders(code, name), matches(status, document_id)").eq("id", id).maybeSingle();
+    t = data;
+    const m = (t?.matches ?? []).find((x) => ["auto", "confirmed", "proposed"].includes(x.status));
+    if (m) { location.replace(`#/doc/${m.document_id}`); return; }
+  } else {
+    const { data } = await sb.from("documents").select("*").eq("id", id).maybeSingle();
+    d = data;
+    if (d?.storage_path || d?.xml) { // en fil: samma visning som i Italien
+      const r = await api("render", { document_id: id }, { quiet: true, fn: FN_DOCS });
+      if (r.url) { $("#docTitle").textContent = d.kind === "receipt" ? "Kvitto" : "Faktura"; $("#docSE").innerHTML = `<div class="docframe"><iframe title="Underlag" src="${esc(r.url)}"></iframe></div>`; $("#docOpen").innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener"><button class="primary">Öppna i helskärm</button></a>`; return; }
+    }
+    const { data: mm } = await sb.from("matches").select("status, transaction:transactions(id, booking_date, amount, currency, raw_description, card_holder, account:accounts(label), folder:folders(code, name))").eq("document_id", id).in("status", ["auto", "confirmed", "proposed"]).limit(1).maybeSingle();
+    t = mm?.transaction ?? null;
+  }
+  if (!d && !t) { $("#docSE").innerHTML = `<div class="msg err">Hittades inte</div>`; return; }
+  const raw = d?.raw ?? {};
+  const type = d ? (d.kind === "receipt" ? "Kvitto" : "Faktura") : "Kortbetalning";
+  $("#docTitle").textContent = d ? `${type} ${d.number ?? ""}` : `Kortbetalning · ${t.merchant?.canonical_name ?? t.counterparty_name ?? ""}`;
+  const lines = Array.isArray(raw.lines) ? raw.lines : [];
+  const rate = raw.vat_rate != null ? Number(raw.vat_rate) : (d?.vat_amount && d?.net_amount ? Math.round(Number(d.vat_amount) / Number(d.net_amount) * 100) : null);
+  const card = (t?.card_holder || t?.account?.label) ? `${esc(t.account?.label ?? "Kort")}${t.card_holder ? ", " + esc(t.card_holder) : ""}` : "";
+  const proj = t?.folder ? `${esc(t.folder.code ? t.folder.code + " · " : "")}${esc(t.folder.name)}` : "";
+  const docHtml = d ? `
+    <div class="card" style="max-width:640px">
+      <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0">${esc(d.supplier_name ?? "")}</h2><span class="hint">Org.nr ${esc(orgnr(d.supplier_piva))}${d.supplier_piva ? ` · Momsnr ${esc(d.supplier_piva)}` : ""}</span></div>
+        <div style="text-align:right"><b>${type}${d.number ? " " + esc(d.number) : ""}</b><br><span class="hint">${dmy(d.doc_date)}</span></div></div>
+      ${raw.issued_on_behalf ? `<p class="hint" style="margin:10px 0 0">Fakturan är utfärdad av Gatebill i säljarens namn och för dess räkning, enligt avtal med säljaren. Köpare: ${esc(tenant.name)}, org.nr ${esc(orgnr(tenant.piva))}.</p>` : ""}
+      ${lines.length ? `<table style="min-width:0;margin-top:12px"><tbody>${lines.map(([txt, a]) => `<tr><td>${esc(txt)}</td><td class="num">${kr(a)}</td></tr>`).join("")}</tbody></table>` : ""}
+      <table style="min-width:0;margin-top:8px"><tbody>
+        ${d.net_amount != null ? `<tr><td>Belopp exkl. moms</td><td class="num">${kr(d.net_amount)}</td></tr>` : ""}
+        ${d.vat_amount != null ? `<tr><td>Moms${rate != null ? " " + rate + " %" : ""}</td><td class="num">${kr(d.vat_amount)}</td></tr>` : ""}
+        <tr><td><b>Att betala</b></td><td class="num"><b>${kr(d.gross_amount)}</b></td></tr>
+      </tbody></table>
+      ${d.kind === "receipt" && Number(d.gross_amount) > 4000 ? `<p class="hint">Över 4 000 kr inkl. moms räcker inte ett förenklat kvitto för momsavdrag: be om en fullständig faktura.</p>` : ""}
+    </div>` : "";
+  const payHtml = t ? `
+    <div class="card" style="max-width:640px"><h2 style="margin-top:0">Betalningen</h2>
+      <table style="min-width:0"><tbody>
+        <tr><td>Datum</td><td>${dmy(t.booking_date)}</td></tr>
+        <tr><td>Belopp</td><td class="num">${eur(t.amount, t.currency)}</td></tr>
+        <tr><td>På kontoutdraget</td><td>${esc(t.raw_description ?? "")}</td></tr>
+        ${card ? `<tr><td>Kort</td><td>${card}</td></tr>` : ""}
+        ${proj ? `<tr><td>Projekt/resa</td><td>${proj}</td></tr>` : ""}
+        <tr><td>Underlag</td><td>${d ? `Matchat: ${type.toLowerCase()} ${esc(d.number ?? "")}` : t.kind ? "Behövs inte (ingen utgift)" : `<span style="color:var(--warn)">Saknas</span> · <a href="#/eccezioni">Avvikelser</a>`}</td></tr>
+      </tbody></table></div>` : "";
+  $("#docSE").innerHTML = docHtml + payHtml;
+}
+
+// ------------------------------------------------------------------ router
+async function route() {
+  const h = location.hash || "#/mese";
+  const m = /^#\/carica\/([0-9a-f]{32})$/.exec(h);
+  if (m) return viewUpload(m[1]);
+  const claim = /^#\/t\/([0-9a-f]{32})$/.exec(h);
+  const tapCode = /^#\/m\/([A-Za-z0-9]{4,10})$/.exec(h);
+  if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : h.includes("prova") ? "test" : "company"; return viewSignup(); }
+  if (h.startsWith("#/esercente")) return viewMerchantSignup();
+  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Logga in för att få fakturan till dig eller ditt företag" : undefined, claim || tapCode ? h : undefined); }
+  if (!tenants.length) {
+    try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
+    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Ditt konto är inte kopplat till något företag än. Be administratören om en inbjudan, eller <a href="#/nuova-azienda">skapa ett företag</a>.</div>`; return; }
+  }
+  if (h.startsWith("#/nuova-azienda")) return viewNewCompany();
+  if (claim) return viewClaim(claim[1]);
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (h.startsWith("#/cartella/") ? "#/cartelle" : h).startsWith(a.getAttribute("href"))));
+  document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
+  document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
+  if (tapCode) return viewTap(tapCode[1].toUpperCase());
+  if (h.startsWith("#/tocchi")) return viewTaps();
+  if (h.startsWith("#/documenti")) return viewDocs();
+  // Un privato non ha un conto collegato: la sua casa sono i documenti, non il mese.
+  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni)/.test(h)) return viewDocs();
+  if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
+  if (h.startsWith("#/operazioni")) return viewOps();
+  if (role === "partner") return viewMetrics();
+  const doc = /^#\/doc\/([0-9a-f-]{36})$/.exec(h);
+  if (doc) return viewDoc(doc[1]);
+  const pag = /^#\/pag\/([0-9a-f-]{36})$/.exec(h);
+  if (pag) return viewDoc(pag[1], "payment");
+  if (h.startsWith("#/eccezioni")) return viewExceptions();
+  if (h.startsWith("#/cartelle")) return viewFolders();
+  const cart = /^#\/cartella\/([0-9a-f-]{36})$/.exec(h);
+  if (cart) return viewFolder(cart[1]);
+  if (h.startsWith("#/importa")) return viewImport();
+  if (h.startsWith("#/metriche")) return viewMetrics();
+  if (h.startsWith("#/impostazioni")) return viewSettings();
+  if (h.startsWith("#/revolut")) return viewRevolutReturn();
+  return viewMonth();
+}
+window.addEventListener("hashchange", route);
+boot();
+
+// La app sul telefono: service worker (installabile, apre anche senza rete) e il suggerimento giusto per il sistema.
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; installHint(); });
+function installHint() {
+  const p = document.getElementById("installHint"), how = document.getElementById("installHow");
+  if (!p || !how) return;
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) { p.hidden = true; return; }
+  const ua = navigator.userAgent;
+  if (installPrompt) { how.innerHTML = '<a href="#" id="installNow">lägg till den på hemskärmen</a>.'; p.hidden = false;
+    document.getElementById("installNow").onclick = async (ev) => { ev.preventDefault(); installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; p.hidden = true; }; return; }
+  if (/iPhone|iPad|iPod/.test(ua)) { how.textContent = "i Safari trycker du på Dela och sedan ”Lägg till på hemskärmen”."; p.hidden = false; return; }
+  if (/Android/.test(ua)) { how.textContent = "välj ”Installera app” eller ”Lägg till på startskärmen” i webbläsarens meny (⋮)."; p.hidden = false; return; }
+  p.hidden = true;
+}
+// Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
+// controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
+const BUILD = "202612041215-844d80";
+async function checkUpdate() {
+  if (BUILD.startsWith("__")) return;
+  try {
+    const r = await fetch("../version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json();
+    if (v.build && v.build !== BUILD) {
+      if ("serviceWorker" in navigator) { const reg = await navigator.serviceWorker.getRegistration(); await reg?.update().catch(() => {}); }
+      location.reload();
+    }
+  } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
+setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 15 * 60 * 1000);
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("../sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
