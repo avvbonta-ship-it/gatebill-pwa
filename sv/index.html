@@ -238,6 +238,20 @@ function viewLogin(msg, next) {
 function pivaOk(p) { if (!/^\d{11}$/.test(p)) return false; let t = 0; for (let i = 0; i < 10; i++) { const n = +p[i]; if (i % 2 === 0) t += n; else { const d = n * 2; t += d > 9 ? d - 9 : d; } } return (10 - t % 10) % 10 === +p[10]; }
 function cfOk(c) { c = (c || "").toUpperCase().replace(/\s/g, ""); if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(c)) return false; const odd = { "0": 1, "1": 0, "2": 5, "3": 7, "4": 9, "5": 13, "6": 15, "7": 17, "8": 19, "9": 21, A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21, K: 2, L: 4, M: 18, N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14, U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23 }; let t = 0; for (let i = 0; i < 15; i++) { const ch = c[i]; t += i % 2 === 0 ? odd[ch] : (/\d/.test(ch) ? +ch : ch.charCodeAt(0) - 65); } return String.fromCharCode(65 + t % 26) === c[15]; }
 let signupKind = "company";
+// Da dove arriva chi si registra: utm_* del link (il sito li passa alla app), fbclid di Facebook o il sito
+// di provenienza. Si tiene il primo contatto e va con la registrazione (tenants.settings.signup.source).
+const ATTRIB = (() => {
+  try {
+    const q = new URLSearchParams(location.search), a = {};
+    for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content"]) if (q.get(k)) a[k] = q.get(k).slice(0, 60);
+    if (q.get("utm_ref")) a.ref = q.get("utm_ref").slice(0, 80);
+    if (!a.utm_source && q.get("fbclid")) a.utm_source = "facebook";
+    if (!a.utm_source && !a.ref && document.referrer) { const h = new URL(document.referrer).hostname; if (!/(^|\.)gatebill\.it$/.test(h)) a.ref = h; }
+    let saved = null; try { saved = JSON.parse(localStorage.getItem("gb.attrib") || "null"); } catch { /* niente */ }
+    if (!saved && Object.keys(a).length) { saved = { ...a, at: new Date().toISOString() }; try { localStorage.setItem("gb.attrib", JSON.stringify(saved)); } catch { /* niente */ } }
+    return saved;
+  } catch { return null; }
+})();
 function viewSignup(msg) {
   $("#nav").hidden = true;
   if (LANG === "sv") return viewSignupSE(msg);
@@ -274,7 +288,7 @@ function viewSignup(msg) {
       if (!pivaOk(piva)) return viewSignup("Partita IVA non valida: controlla le 11 cifre");
       company = { name: $("#c_name").value, piva, sdi_code: $("#c_sdi").value, pec: $("#c_pec").value, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value, province: $("#c_prov").value };
     }
-    const body = { company, user: { email, password, display_name: person ? `${company.first_name} ${company.last_name}` : $("#u_name").value }, website: $("#u_web").value };
+    const body = { source: ATTRIB, company, user: { email, password, display_name: person ? `${company.first_name} ${company.last_name}` : $("#u_name").value }, website: $("#u_web").value };
     $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
     const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
     if (r.error) {
@@ -317,7 +331,7 @@ function viewSignupSE(msg) {
     if (password.length < 8) return viewSignupSE("Lösenordet måste ha minst 8 tecken");
     if (!trial && !orgnrOk(org)) return viewSignupSE("Ogiltigt organisationsnummer: kontrollera de 10 siffrorna");
     const company = trial ? { kind: "test", country: "SE", name: $("#c_name").value } : { country: "SE", name: $("#c_name").value, org_number: org, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value };
-    const body = { country: "SE", company, user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
+    const body = { source: ATTRIB, country: "SE", company, user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
     $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
     const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Nätverket svarar inte" }));
     if (r.error) {
@@ -1208,7 +1222,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612041219-335c41";
+const BUILD = "202612041647-0e309b";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
