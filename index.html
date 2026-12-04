@@ -143,6 +143,7 @@ function setLang(want) {
 const SE = () => tenant?.country === "SE";
 const STATUS = { imported: "Importato", merchant_identified: "Esercente trovato", document_found: "Documento proposto", matched_auto: "Abbinato", matched_confirmed: "Abbinato, confermato", exception: "Eccezione", closed: "Chiuso" };
 const KIND = { payroll: "Stipendio", payout: "Pagamento a cliente", owner: "Socio", tax: "Tasse", internal: "Giroconto", other: "Non è una spesa" };
+const ROLE = { admin: "amministratore", ops: "amministrazione", employee: "dipendente", partner: "partner" };
 const REASON = { merchant_unknown: "Esercente non identificato", document_missing: "Documento non trovato", amount_mismatch: "Importo diverso", wrong_piva: "Documento senza P.IVA del cliente" };
 
 let session = null, tenants = [], tenant = null, role = null, isOps = null;
@@ -311,6 +312,9 @@ function viewSignupSE(msg) {
   $("#go").onclick = async () => {
     const email = $("#u_email").value.trim(), password = $("#u_pw").value;
     const org = trial ? "" : $("#c_org").value.replace(/\D/g, "");
+    if (($("#c_name").value || "").trim().length < 2) return viewSignupSE("Ange företagets namn");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return viewSignupSE("Ogiltig e-postadress");
+    if (password.length < 8) return viewSignupSE("Lösenordet måste ha minst 8 tecken");
     if (!trial && !orgnrOk(org)) return viewSignupSE("Ogiltigt organisationsnummer: kontrollera de 10 siffrorna");
     const company = trial ? { kind: "test", country: "SE", name: $("#c_name").value } : { country: "SE", name: $("#c_name").value, org_number: org, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value };
     const body = { country: "SE", company, user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
@@ -398,7 +402,14 @@ async function viewMonth() {
     loadFolders(),
   ]);
   if (error) { main.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(error.message)}</div>`); return; }
-  const m = met ?? {};
+  const m = { ...(met ?? {}) };
+  // Sverige: ett kvitto räcker som underlag (också för momsen), så andelen och momsen räknas på alla underlag, inte bara fakturor.
+  if (SE() && rows) {
+    const exp = rows.filter((t) => Number(t.amount) < 0 && !t.kind);
+    const docOf = (t) => (t.matches ?? []).find((x) => x.status !== "proposed")?.document;
+    m.invoice_recovery_pct = exp.length ? Math.round(exp.filter(docOf).length / exp.length * 1000) / 10 : null;
+    m.vat_documented = exp.reduce((a, t) => a + Number(docOf(t)?.vat_amount ?? 0), 0);
+  }
   $("#tiles").innerHTML = `
     <div class="tile"><b>${m.transactions ?? rows.length}</b><small>Movimenti del mese</small></div>
     <div class="tile good"><b>${m.auto_match_pct != null ? m.auto_match_pct + "%" : "—"}</b><small>Abbinamento automatico fuori rete</small></div>
@@ -406,6 +417,10 @@ async function viewMonth() {
     <div class="tile"><b>${m.vat_documented != null ? eur(m.vat_documented) : "—"}</b><small>IVA documentata</small></div>
     <div class="tile warn"><b>${m.exceptions_open ?? 0}</b><small>Eccezioni aperte</small></div>
     ${LANG === "sv" ? "" : `<div class="tile"><b>${m.in_network ?? 0}</b><small>In rete Telepass</small></div>`}`;
+  if (rows.length === 0 && !session_.get("gb.month")) {   // mese vuoto alla prima apertura: si va all'ultimo mese con movimenti
+    const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).order("booking_date", { ascending: false }).limit(1).maybeSingle();
+    if (last && last.booking_date.slice(0, 7) !== ym) { session_.set("gb.month", last.booking_date.slice(0, 7)); return viewMonth(); }
+  }
   if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Nessun movimento in questo mese. Carica un estratto da «Importa».</div>`; return; }
   $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th class="num">Importo</th><th>Documento</th><th>Stato</th><th>Cartella</th></tr></thead><tbody>${rows.map((t) => {
     const mt = (t.matches ?? [])[0]; const d = mt?.document;
@@ -814,8 +829,8 @@ async function viewSettings() {
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option>${LANG === "it" ? `<option value="tbusiness">Telepass TBusiness</option>` : ""}<option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
     ${admin ? `<div class="card" id="rvCard"><h2 style="margin-top:0">Carta Revolut Business: fattura senza gesti</h2><p class="hint">Un attimo…</p></div>` : ""}
     <div class="card"><h2 style="margin-top:0">Persone</h2>
-      ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${m.role}</span></div>`).join("")}
-      ${(invites ?? []).map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(i.display_name ?? i.email)}</b><span class="hint">${esc(i.email)} · ${i.role} · invitato, non ancora entrato</span></div>`).join("")}
+      ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${ROLE[m.role] ?? m.role}</span></div>`).join("")}
+      ${(invites ?? []).map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(i.display_name ?? i.email)}</b><span class="hint">${esc(i.email)} · ${ROLE[i.role] ?? i.role} · invitato, non ancora entrato</span></div>`).join("")}
       ${admin ? `<label>Invita</label><div class="row"><input type="text" id="in" placeholder="Nome"><input type="email" id="ie" placeholder="email"><select id="ir"><option value="employee">dipendente</option><option value="ops">amministrazione</option><option value="admin">amministratore</option></select><button id="iadd">Invita</button></div><p class="hint">Chi è invitato entra con email e password; il dipendente riceve le richieste alla sua email.</p>` : ""}</div>
     ${admin ? `<div class="card"><h2 style="margin-top:0">Motore</h2>
       <label>Soglia per l'abbinamento automatico (punteggio su 100)</label><input type="number" id="thr" value="${settings?.auto_threshold ?? 80}" min="50" max="100">
@@ -1081,7 +1096,7 @@ async function viewDoc(id, what = "document") {
 async function viewDocSE(id, what) {
   main.innerHTML = `<div class="docbar"><a href="#/mese"><button>← Månad</button></a><span class="sub" id="docTitle">Laddar…</span><span id="docOpen"></span></div><div id="docSE"><div class="empty">Laddar…</div></div>`;
   const kr = (n) => eur(n, "SEK");
-  const orgnr = (v) => { const d = String(v ?? "").replace(/^SE|01$/g, ""); return /^\d{10}$/.test(d) ? d.slice(0, 6) + "-" + d.slice(6) : (v ?? ""); };
+  const orgnr = (v) => { let d = String(v ?? "").replace(/^SE/, "").replace(/\D/g, ""); if (d.length === 12 && d.endsWith("01")) d = d.slice(0, 10); return d.length === 10 ? d.slice(0, 6) + "-" + d.slice(6) : (v ?? ""); };
   let d = null, t = null;
   if (what === "payment") {
     const { data } = await sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, status, kind, raw, account:accounts(label), merchant:merchants(canonical_name, piva, city, category), folder:folders(code, name), matches(status, document_id)").eq("id", id).maybeSingle();
@@ -1193,7 +1208,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612041215-844d80";
+const BUILD = "202612041219-335c41";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
