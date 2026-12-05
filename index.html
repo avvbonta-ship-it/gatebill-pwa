@@ -157,6 +157,16 @@ let session = null, tenants = [], tenant = null, role = null, isOps = null;
 function toast(t, ms = 3500) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms); }
 function monthRange(ym) { const [y, m] = ym.split("-").map(Number); const from = `${ym}-01`; const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); return { from, to }; }
 function thisMonth() { return new Date().toISOString().slice(0, 7); }
+// Con più carte sulla stessa banca: quale carta ha pagato. Revolut la dice (autorizzazione); le banche via open banking
+// la mettono di solito nella causale, mascherata («****1234», «XXXX XXXX XXXX 1234»): si legge da lì.
+function cardOf(t, auth4) {
+  const l4 = auth4 || t.c4 || (() => {
+    const s = [Array.isArray(t.rem) ? t.rem.join(" ") : "", t.raw_description ?? ""].join(" ");
+    const m = /(?:[*xX•]{3,}[\s-]?|\bcarta\b\D{0,8}[*•]\s?|\b\d{4,6}[*xX•]{2,}[\s-]?)(\d{4})\b/i.exec(s);
+    return m ? m[1] : null;
+  })();
+  return l4 ? `carta •••• ${l4}` : "";
+}
 
 async function api(route, body, opts = {}) {
   const get = opts.method === "GET";
@@ -420,7 +430,7 @@ async function viewMonth() {
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
   const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
       .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
     sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
     loadFolders(),
@@ -451,7 +461,7 @@ async function viewMonth() {
     const doc = d ? `<a href="#/doc/${d.id}" title="Apri il documento">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · da confermare" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Quello che la banca sa di questo pagamento" class="sub">${t.tipo === "transfer" ? "Contabile bonifico" : t.tipo && t.tipo.startsWith("card_") ? "Ricevuta di pagamento" : "Movimento"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· manca il documento fiscale</span>`}`;
     const chip = t.in_network ? `<span class="chip rete">In rete · documentata alla fonte</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${STATUS[t.status] ?? t.status}</span>`;
-    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
+    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t)].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
 
@@ -1144,7 +1154,7 @@ async function viewSpese() {
   main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Carico…</p></div></div>`;
   $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewSpese(); };
   const [{ data: rows, error }, { data: conns }] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
       .eq("tenant_id", tenant.id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(1000),
     sb.from("bank_connections").select("id").eq("tenant_id", tenant.id).eq("status", "active").limit(1),
   ]);
@@ -1161,10 +1171,12 @@ async function viewSpese() {
     return;
   }
   const ids = rows.map((r) => r.id);
-  const { data: auths } = await sb.from("card_authorizations").select("id, transaction_id").eq("tenant_id", tenant.id).in("transaction_id", ids);
+  const { data: auths } = await sb.from("card_authorizations").select("id, transaction_id, card_last4").eq("tenant_id", tenant.id).in("transaction_id", ids);
   const authOf = new Map((auths ?? []).map((a) => [a.transaction_id, a.id]));
+  const last4Of = new Map((auths ?? []).filter((a) => a.card_last4).map((a) => [a.transaction_id, a.card_last4]));
   const { data: reqs } = auths?.length ? await sb.from("card_invoice_requests").select("authorization_id, status").in("authorization_id", auths.map((a) => a.id)) : { data: [] };
   const reqOf = new Map((reqs ?? []).map((r) => [r.authorization_id, r.status]));
+  const accounts = new Set(rows.map((r) => r.account?.label).filter(Boolean)).size;
   const total = rows.reduce((a, r) => a + Math.abs(Number(r.amount)), 0);
   const withDoc = rows.filter((r) => (r.matches ?? []).some((m) => m.document)).length;
   const items = rows.map((r) => {
@@ -1175,7 +1187,7 @@ async function viewSpese() {
       : r.kind ? `<span class="hint">non serve un documento</span>`
       : st ? `<span class="hint">${esc((REQ_STATE[st] ?? ["", "In attesa"])[1])}</span>`
       : `<a href="#/pag/${r.id}" class="hint">Ricevuta di pagamento</a>`;
-    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}</span> · ${state}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}${(() => { const w = [cardOf(r, last4Of.get(r.id)), accounts > 1 ? r.account?.label : ""].filter(Boolean).join(" · "); return w ? " · " + esc(w) : ""; })()}</span> · ${state}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
   }).join("");
   $("#sp").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(total)}</b><small>Speso nel mese</small></div><div class="tile good"><b>${withDoc}/${rows.length}</b><small>Con documento</small></div></div>
     <ul style="list-style:none;padding:0;margin:12px 0 0">${items}</ul>
@@ -1534,7 +1546,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612051727-75a436";
+const BUILD = "202612051733-31b1a8";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
