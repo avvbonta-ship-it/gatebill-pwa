@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Richiesta di fattura · Gatebill</title>
+<style>
+  :root { --ink:#15181d; --muted:#5d6572; --line:#d9dde3; --bg:#eef0f3; --paper:#fff; --accent:#1f3a5f; --ok:#0b6b3a; --bad:#9b1c1c }
+  * { box-sizing:border-box }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+  main { max-width:760px; margin:0 auto; padding:18px 16px 48px }
+  .top { color:var(--muted); font-size:13px; margin-bottom:10px }
+  .card { background:var(--paper); border-radius:14px; padding:22px 22px 18px; box-shadow:0 1px 2px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.06); margin-bottom:16px }
+  h1 { font-size:21px; margin:0 0 4px; letter-spacing:-.01em } h2 { font-size:15px; margin:0 0 10px }
+  .lead { color:var(--muted); margin:0 0 14px }
+  .pay { display:flex; justify-content:space-between; gap:12px; align-items:center; background:#f6f7f9; border-radius:10px; padding:12px 14px; margin-bottom:16px }
+  .pay b { font-size:22px }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+  .box { border:1px solid var(--line); border-radius:12px; padding:12px 14px }
+  .lbl { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700; margin-bottom:6px }
+  .box p { margin:2px 0; font-size:13.5px } .box .nm { font-weight:700; font-size:15px }
+  label { display:block; font-size:12.5px; color:var(--muted); margin:8px 0 3px }
+  input, select, textarea { width:100%; font:inherit; padding:8px 10px; border:1px solid #cfd4dc; border-radius:8px; background:#fff; color:var(--ink) }
+  .row2 { display:grid; grid-template-columns:2fr 1fr; gap:8px } .row3 { display:grid; grid-template-columns:1fr 1.4fr .6fr; gap:8px }
+  table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14.5px }
+  td { padding:6px 4px } td.r { text-align:right; white-space:nowrap } tr.tot td { border-top:2px solid var(--ink); font-weight:800; font-size:17px; padding-top:10px }
+  .check { display:flex; gap:10px; align-items:flex-start; margin:16px 0 6px; font-size:14px } .check input { width:auto; margin-top:3px }
+  button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:13px 18px; cursor:pointer }
+  .primary { background:var(--accent); color:#fff; width:100%; font-size:16px; margin-top:8px } .primary:disabled { opacity:.5; cursor:default }
+  .ghost { background:none; color:var(--accent); padding:8px 0; font-weight:600 }
+  .alt { display:none; margin-top:10px } .alt.open { display:block }
+  .msg { padding:14px 16px; border-radius:10px; margin:12px 0; font-weight:600 } .msg.ok { background:#eef9f2; color:var(--ok) } .msg.err { background:#fff1f1; color:var(--bad) }
+  .note { color:var(--muted); font-size:12.5px; margin-top:8px }
+  .gb { background:#15181d; color:#e9edf3 } .gb a { color:#7fc3ff } .gb p { margin:6px 0 }
+  .hide { display:none }
+  @media (max-width:620px) { .grid { grid-template-columns:1fr } .card { padding:18px 16px } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">Gatebill · richiesta di fattura elettronica</div>
+  <div id="state" class="card">Carico la richiesta…</div>
+  <div id="app" class="hide">
+    <section class="card">
+      <h1>Fattura per <span id="buyerName"></span></h1>
+      <p class="lead">È già compilata. Controllate i vostri dati e l'aliquota, poi premete Invia: Gatebill la trasmette al Sistema di Interscambio per vostro conto.</p>
+      <div class="pay"><div><div class="lbl">Pagamento con carta</div><div id="payWhen"></div></div><b id="payAmount"></b></div>
+      <div class="grid">
+        <div class="box">
+          <div class="lbl">Cedente (voi)</div>
+          <label>Denominazione</label><input id="s_name">
+          <div class="row2"><div><label>Partita IVA</label><input id="s_piva" inputmode="numeric" maxlength="11"></div><div><label>Codice fiscale</label><input id="s_cf" maxlength="16"></div></div>
+          <label>Indirizzo</label><input id="s_address">
+          <div class="row3"><div><label>CAP</label><input id="s_cap" inputmode="numeric" maxlength="5"></div><div><label>Comune</label><input id="s_city"></div><div><label>Prov.</label><input id="s_province" maxlength="2"></div></div>
+          <label>Regime fiscale</label>
+          <select id="s_regime"><option value="RF01">Ordinario</option><option value="RF19">Forfettario (senza IVA)</option></select>
+          <label>Email per la copia della fattura</label><input id="s_email" type="email">
+        </div>
+        <div class="box">
+          <div class="lbl">Cliente</div>
+          <div class="nm" id="b_name"></div>
+          <div id="b_lines"></div>
+          <label>Descrizione</label><input id="desc">
+          <label>Aliquota IVA</label>
+          <select id="vat"><option value="22">22%</option><option value="10">10% (bar, ristoranti, alberghi)</option><option value="5">5%</option><option value="4">4%</option></select>
+          <table>
+            <tr><td>Imponibile</td><td class="r" id="t_net"></td></tr>
+            <tr><td id="t_vat_l">IVA</td><td class="r" id="t_vat"></td></tr>
+            <tr class="tot"><td>Totale (già pagato)</td><td class="r" id="t_tot"></td></tr>
+          </table>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="accept"><span>Incarico Gatebill (risarcimento.net S.r.l.) di emettere e trasmettere questa fattura per nostro conto, come soggetto emittente terzo, alle condizioni del <a href="https://gatebill.it/mandato.html" target="_blank" rel="noopener">mandato di fatturazione</a>. La numerazione è dedicata (sezionale GB).</span></label>
+      <label>Nome e cognome di chi accetta</label><input id="acceptedBy" autocomplete="name">
+      <button class="primary" id="send" disabled>Invia la fattura</button>
+      <div id="sendMsg"></div>
+
+      <button class="ghost" data-open="already">L'ho già emessa io</button>
+      <div class="alt" id="already">
+        <div class="row2"><div><label>Numero</label><input id="a_number"></div><div><label>Data</label><input id="a_date" type="date"></div></div>
+        <button class="primary" id="sendAlready">Comunica</button>
+      </div>
+      <br>
+      <button class="ghost" data-open="decline">Non la emetto</button>
+      <div class="alt" id="decline">
+        <label>Motivo</label>
+        <select id="d_reason">
+          <option>La richiesta è arrivata dopo il pagamento (art. 22 DPR 633/1972)</option>
+          <option>Il pagamento non è stato fatto presso di noi</option>
+          <option>La fattura la emette un'altra società (es. la sede o il gestore)</option>
+          <option>Altro</option>
+        </select>
+        <label>Note (facoltative)</label><textarea id="d_note" rows="2"></textarea>
+        <button class="primary" id="sendDecline">Comunica</button>
+      </div>
+    </section>
+    <section class="card gb">
+      <h2>Le prossime arrivano da sole</h2>
+      <p>Con Invia avete dato il mandato una volta: dalla prossima richiesta di un cliente Gatebill la fattura parte da sola, con l'importo esatto del pagamento, senza aprire niente.</p>
+      <p>Per gli esercenti Gatebill è gratuito. Il riepilogo mensile delle fatture emesse arriva al vostro commercialista. <a href="https://gatebill.it/aderisci/?utm_source=richiesta&utm_medium=pagina" target="_blank" rel="noopener">Come funziona</a></p>
+    </section>
+  </div>
+</main>
+<script>
+(async () => {
+  const FN_POS = "https://makvfibtygcgaboldnur.supabase.co/functions/v1/gatebill-pos";
+  const token = (location.hash || "").replace(/^#\/?/, "").trim();
+  const $ = (id) => document.getElementById(id);
+  const state = $("state");
+  const fail = (m) => { state.innerHTML = ""; const p = document.createElement("div"); p.className = "msg err"; p.textContent = m; state.appendChild(p); };
+  if (!/^[0-9a-f]{32}$/.test(token)) return fail("Link della richiesta non valido.");
+  const eur = (n, c) => new Intl.NumberFormat("it-IT", { style: "currency", currency: c || "EUR" }).format(n);
+  const api = async (method, body) => {
+    const r = await fetch(`${FN_POS}/richiesta/${token}`, { method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    let d = {}; try { d = await r.json(); } catch {}
+    return { status: r.status, d };
+  };
+  let res;
+  try { res = await api("GET"); } catch { return fail("Gatebill non risponde: riprovate tra poco."); }
+  if (res.status !== 200) return fail(res.d.error || "Richiesta non trovata.");
+  const d = res.d;
+  const done = (text) => { state.className = "card"; state.innerHTML = ""; const m = document.createElement("div"); m.className = "msg ok"; m.textContent = text; state.appendChild(m); $("app").classList.add("hide"); state.classList.remove("hide"); };
+  const courtesy = (inv) => inv && inv.view_token ? `${location.origin}${location.pathname.replace(/richiesta\.html$/, "")}f.html#${inv.view_token}` : null;
+  if (d.status === "issued") {
+    done(`Fattura ${d.invoice ? "n. " + d.invoice.number + " " : ""}già emessa. Grazie.`);
+    const u = courtesy(d.invoice); if (u) { const a = document.createElement("a"); a.href = u; a.textContent = "Vedi la copia di cortesia"; state.appendChild(a); }
+    return;
+  }
+  if (d.status === "already_issued") return done("Ci avete già comunicato che la fattura è stata emessa. Grazie.");
+  if (d.status === "declined") return done("Ci avete già risposto per questa richiesta. Grazie.");
+
+  state.classList.add("hide"); $("app").classList.remove("hide");
+  const p = d.payment, b = d.buyer, s = d.seller;
+  const paid = new Date(p.paid_at);
+  $("buyerName").textContent = b.name;
+  $("payWhen").textContent = paid.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) + (p.card_last4 ? ` · carta ****${p.card_last4}` : "");
+  $("payAmount").textContent = eur(p.amount, p.currency);
+  $("b_name").textContent = b.name;
+  const lines = [b.piva ? `P.IVA ${b.piva}` : "", b.cf ? `C.F. ${b.cf}` : "", [b.address, [b.cap, b.city].filter(Boolean).join(" "), b.province ? `(${b.province})` : ""].filter(Boolean).join(", "),
+    `Codice destinatario ${b.sdi_code}`, b.pec ? `PEC ${b.pec}` : "", b.person ? "Cliente privato: la fattura gli arriva nell'area riservata dell'Agenzia delle Entrate." : ""].filter(Boolean);
+  for (const l of lines) { const e = document.createElement("p"); e.textContent = l; $("b_lines").appendChild(e); }
+  for (const k of ["name", "piva", "cf", "address", "cap", "city", "province", "email"]) $("s_" + k).value = s[k] || "";
+  $("s_regime").value = s.regime_fiscale === "RF19" ? "RF19" : "RF01";
+  $("desc").value = d.suggested.description;
+  $("vat").value = String(d.suggested.vat_rate);
+  const calc = () => {
+    const forf = $("s_regime").value === "RF19";
+    $("vat").disabled = forf;
+    const rate = forf ? 0 : Number($("vat").value);
+    const gross = Number(p.amount), net = Math.round(gross / (1 + rate / 100) * 100) / 100;
+    $("t_net").textContent = eur(net, p.currency); $("t_vat").textContent = eur(Math.round((gross - net) * 100) / 100, p.currency);
+    $("t_vat_l").textContent = forf ? "IVA (regime forfettario)" : `IVA ${rate}%`; $("t_tot").textContent = eur(gross, p.currency);
+  };
+  $("s_regime").onchange = calc; $("vat").onchange = calc; calc();
+  const ready = () => { $("send").disabled = !($("accept").checked && $("acceptedBy").value.trim().length > 3); };
+  $("accept").onchange = ready; $("acceptedBy").oninput = ready;
+  document.querySelectorAll("[data-open]").forEach((x) => x.onclick = () => $(x.dataset.open).classList.toggle("open"));
+  const show = (el, ok, text) => { el.innerHTML = ""; const m = document.createElement("div"); m.className = "msg " + (ok ? "ok" : "err"); m.textContent = text; el.appendChild(m); };
+
+  $("send").onclick = async () => {
+    $("send").disabled = true; $("send").textContent = "Invio in corso…";
+    const seller = {}; for (const k of ["name", "piva", "cf", "address", "cap", "city", "province", "email"]) seller[k] = $("s_" + k).value.trim();
+    seller.regime_fiscale = $("s_regime").value;
+    const r = await api("POST", { action: "issue", seller, vat_rate: Number($("vat").value), description: $("desc").value.trim(), accept: true, accepted_by: $("acceptedBy").value.trim() });
+    if (r.status === 200 && r.d.ok) {
+      done(`Fattura ${r.d.invoice ? "n. " + r.d.invoice.number + " " : ""}emessa: parte verso il Sistema di Interscambio entro un'ora. Grazie.`);
+      if (r.d.invoice_url) { const a = document.createElement("a"); a.href = r.d.invoice_url; a.textContent = "Vedi la copia di cortesia"; state.appendChild(a); }
+    } else if (r.status === 202) done(r.d.message);
+    else { show($("sendMsg"), false, r.d.error || "Invio non riuscito: riprovate."); $("send").textContent = "Invia la fattura"; ready(); }
+  };
+  $("sendAlready").onclick = async () => {
+    const r = await api("POST", { action: "already", number: $("a_number").value.trim(), date: $("a_date").value });
+    if (r.status === 200) done("Grazie, lo comunichiamo al cliente."); else show($("already"), false, r.d.error || "Non riuscito.");
+  };
+  $("sendDecline").onclick = async () => {
+    const reason = [$("d_reason").value, $("d_note").value.trim()].filter(Boolean).join(": ");
+    const r = await api("POST", { action: "decline", reason });
+    if (r.status === 200) done("Grazie, lo comunichiamo al cliente."); else show($("decline"), false, r.d.error || "Non riuscito.");
+  };
+})();
+</script>
+</body>
+</html>
