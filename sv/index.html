@@ -99,6 +99,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/mese" data-co>Månad</a>
     <a href="#/cartelle" data-co>Projekt och resor</a>
     <a href="#/eccezioni" data-co>Avvikelser<span class="n" id="excN"></span></a>
+    <a href="#/spese" data-pe hidden>Spese</a>
     <a href="#/documenti">Underlag</a>
     <a href="#/tocchi" data-it>Tryck</a>
     <a href="#/importa" data-co>Importera</a>
@@ -901,7 +902,7 @@ async function bankCard() {
     <label>Banca</label><div class="row"><select id="bkBank"><option value="">Carico l'elenco…</option></select>
     <select id="bkType"><option value="business" ${tenant.kind === "person" ? "" : "selected"}>Conto aziendale</option><option value="personal" ${tenant.kind === "person" ? "selected" : ""}>Conto personale</option></select>
     <button class="primary" id="bkGo">Collega</button></div>
-    <p class="hint">Le carte di credito con un conto carta separato (per esempio di UniCredit o Crédit Agricole) non sempre sono leggibili dalla banca: per quelle resta il caricamento dell'estratto.</p>`;
+    <p class="hint">Le carte di credito con un conto carta separato (per esempio di UniCredit o Crédit Agricole) non sempre sono leggibili dalla banca: per quelle resta il caricamento dell'estratto.</p>${tenant.kind === "person" ? `<p class="hint"><b>Per te è gratis</b>, e lo scollegi quando vuoi.</p>` : ""}`;
   box.querySelectorAll("[data-bkoff]").forEach((b) => b.onclick = async () => { if (!confirm("Scollego la banca? Gatebill smette di leggere i movimenti.")) return; const r = await api("disconnect", { tenant_id: tenant.id, id: b.dataset.bkoff }, { fn: FN_BANCA, quiet: true }); toast(r.error ?? "Banca scollegata"); bankCard(); });
   box.querySelectorAll("[data-bksync]").forEach((b) => b.onclick = async () => { b.disabled = true; b.textContent = "Leggo…"; const r = await api("sync", { tenant_id: tenant.id, id: b.dataset.bksync }, { fn: FN_BANCA, quiet: true }); const x = (r.results ?? [])[0]; toast(r.error ?? x?.error ?? `${x?.imported ?? 0} movimenti nuovi`); bankCard(); });
   $("#bkGo").onclick = async () => {
@@ -925,7 +926,7 @@ async function viewBankReturn() {
   const r = await api("callback", { state: q.get("state"), code: q.get("code") }, { fn: FN_BANCA, quiet: true });
   main.innerHTML = r.error
     ? `<div class="card login"><h1>Banca</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Tillbaka till inställningarna och försök igen</a></p></div>`
-    : `<div class="card login"><h1>${esc(r.bank ?? "Banca")} collegata</h1><div class="msg ok">${r.accounts ?? 0} ${r.accounts === 1 ? "conto collegato" : "conti collegati"}${r.sync ? `, ${r.sync.imported} movimenti letti` : ""}. Da adesso Gatebill legge i movimenti da sola qualche volta al giorno; per i pagamenti con carta nei negozi fuori rete chiede subito la fattura.</div><p><a href="#/mese"><button class="primary">Till månaden</button></a></p></div>`;
+    : `<div class="card login"><h1>${esc(r.bank ?? "Banca")} collegata</h1><div class="msg ok">${r.accounts ?? 0} ${r.accounts === 1 ? "conto collegato" : "conti collegati"}${r.sync ? `, ${r.sync.imported} movimenti letti` : ""}. Da adesso Gatebill legge i movimenti da sola qualche volta al giorno; per i pagamenti con carta nei negozi fuori rete chiede subito la fattura.</div><p><a href="${tenant?.kind === "person" ? "#/spese" : "#/mese"}"><button class="primary">${tenant?.kind === "person" ? "Vedi le spese" : "Vai al mese"}</button></a></p></div>`;
 }
 
 async function revolutCard() {
@@ -1109,6 +1110,53 @@ async function viewTap(code) {
   };
 }
 // ------------------------------------------------------------------ documenti (#/documenti): fatture e scontrini ricevuti, i più recenti in alto
+// ------------------------------------------------------------------ privato: le mie spese
+// Con la banca collegata ogni pagamento arriva qui da solo, con il suo documento: dal negozio Gatebill
+// subito, dagli altri negozi quando rispondono alla richiesta di fattura che Gatebill manda per conto del privato.
+async function viewSpese() {
+  const ym = session_.get("gb.month") || thisMonth();
+  const { from, to } = monthRange(ym);
+  main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Laddar…</p></div></div>`;
+  $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewSpese(); };
+  const [{ data: rows, error }, { data: conns }] = await Promise.all([
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
+      .eq("tenant_id", tenant.id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(1000),
+    sb.from("bank_connections").select("id").eq("tenant_id", tenant.id).eq("status", "active").limit(1),
+  ]);
+  if (error) { $("#sp").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const noBank = !conns?.length;
+  if (!rows?.length) {
+    if (!session_.get("gb.month")) {
+      const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).lt("amount", 0).order("booking_date", { ascending: false }).limit(1).maybeSingle();
+      if (last && last.booking_date.slice(0, 7) !== ym) { session_.set("gb.month", last.booking_date.slice(0, 7)); return viewSpese(); }
+    }
+    $("#sp").innerHTML = noBank
+      ? `<p class="lead">Collega la tua banca: ogni pagamento con la carta arriva qui da solo, e per ognuno Gatebill chiede al negozio la fattura a tuo nome.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis.</p>`
+      : `<p class="hint">Nessuna spesa in questo mese.</p>`;
+    return;
+  }
+  const ids = rows.map((r) => r.id);
+  const { data: auths } = await sb.from("card_authorizations").select("id, transaction_id").eq("tenant_id", tenant.id).in("transaction_id", ids);
+  const authOf = new Map((auths ?? []).map((a) => [a.transaction_id, a.id]));
+  const { data: reqs } = auths?.length ? await sb.from("card_invoice_requests").select("authorization_id, status").in("authorization_id", auths.map((a) => a.id)) : { data: [] };
+  const reqOf = new Map((reqs ?? []).map((r) => [r.authorization_id, r.status]));
+  const total = rows.reduce((a, r) => a + Math.abs(Number(r.amount)), 0);
+  const withDoc = rows.filter((r) => (r.matches ?? []).some((m) => m.document)).length;
+  const items = rows.map((r) => {
+    const d = (r.matches ?? []).find((m) => m.document)?.document;
+    const who = r.merchant?.canonical_name ?? d?.supplier_name ?? r.counterparty_name ?? r.raw_description ?? "";
+    const st = reqOf.get(authOf.get(r.id));
+    const state = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Scontrino" : "Fattura"}${d.number ? " nr " + esc(d.number) : ""}</a>`
+      : r.kind ? `<span class="hint">non serve un documento</span>`
+      : st ? `<span class="hint">${esc((REQ_STATE[st] ?? ["", "In attesa"])[1])}</span>`
+      : `<a href="#/pag/${r.id}" class="hint">Ricevuta di pagamento</a>`;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}</span> · ${state}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
+  }).join("");
+  $("#sp").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(total)}</b><small>Speso nel mese</small></div><div class="tile good"><b>${withDoc}/${rows.length}</b><small>Med underlag</small></div></div>
+    <ul style="list-style:none;padding:0;margin:12px 0 0">${items}</ul>
+    ${noBank ? `<p class="hint" style="margin-top:12px">La banca non è collegata: <a href="#/impostazioni">collegala</a> per ricevere le spese da sola.</p>` : ""}`;
+}
+
 async function viewDocs() {
   main.innerHTML = `<div class="card"><h1>Underlag</h1><p class="hint">Laddar…</p></div>`;
   const { data, error } = await sb.from("documents").select("id, kind, number, doc_date, supplier_name, gross_amount, currency, raw").eq("tenant_id", tenant.id).order("doc_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
@@ -1126,7 +1174,7 @@ async function viewTaps() {
     const st = { waiting: "In attesa della banca", matched: "Pagamento trovato", issued: "Fattura emessa", delivered: "Scontrino nell'app", expired: "Scaduto senza pagamento", cancelled: "Annullato" }[t.status] ?? t.status;
     return `<li style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(t.pos_merchants?.name ?? "")}</b><br><span class="hint">${new Date(t.tapped_at).toLocaleString(LOC)} · ${st}${t.note ? " · " + esc(t.note) : ""}</span></span><span style="text-align:right">${t.issued_invoices ? `${esc(t.issued_invoices.number)}<br>${eur(t.issued_invoices.gross_amount, "EUR")}${t.invoice_url ? `<br><a href="${esc(t.invoice_url)}" target="_blank" rel="noopener">apri</a>` : ""}` : t.amount_hint ? eur(t.amount_hint, "EUR") : ""}</span></li>`;
   }).join("");
-  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1>${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Nessun tocco ancora. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo.</p>`}<div class="row" style="margin-top:12px"><a href="#/mese"><button>Till månaden</button></a></div></div>`;
+  main.innerHTML = `<div class="card"><h1>I miei tocchi</h1>${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Nessun tocco ancora. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo.</p>`}<div class="row" style="margin-top:12px"><a href="${tenant?.kind === "person" ? "#/spese" : "#/mese"}"><button>${tenant?.kind === "person" ? "Le mie spese" : "Vai al mese"}</button></a></div></div>`;
 }
 
 // ------------------------------------------------------------------ documento
@@ -1412,12 +1460,14 @@ async function route() {
   if (claim) return viewClaim(claim[1]);
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (h.startsWith("#/cartella/") ? "#/cartelle" : h).startsWith(a.getAttribute("href"))));
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
+  document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
-  // Un privato non ha un conto collegato: la sua casa sono i documenti, non il mese.
-  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni)/.test(h)) return viewDocs();
+  // Un privato non ha mese, eccezioni e import: la sua casa sono le spese (con la banca collegata) e i documenti.
+  if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
+  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni|banca)/.test(h)) return viewSpese();
   if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
   if (h.startsWith("#/operazioni")) return viewOps();
   if (role === "partner") return viewMetrics();
@@ -1459,7 +1509,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612051526-40f481";
+const BUILD = "202612051707-09805c";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
