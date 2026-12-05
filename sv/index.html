@@ -889,6 +889,7 @@ async function revolutCard() {
   const cert = await fetch(`${FN_REVOLUT}/cert`, { headers: { apikey: KEY } }).then((x) => x.json()).catch(() => ({}));
   box.innerHTML = `${head}
     <p class="hint">Du betalar med Revolut Business-kortet och inget mer: ingen QR-kod, ingen dekal. Gatebill får betalningen och, om butiken är med i nätverket, skapas fakturan av sig själv. Kopplas en gång, från datorn, i tre steg.</p>
+    <div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Vad Gatebill ser:</b> för varje kortbetalning belopp, butik, datum och tid samt kortets sista 4 siffror.<br><b>Vad Gatebill inte kan göra:</b> betala, flytta pengar, se hela kortnumret eller ditt lösenord. Behörigheten du godkänner hos Revolut är endast läsbehörighet.<br><b>Så återkallar du:</b> här med «Koppla från», eller i Revolut Business → Inställningar → API, när som helst. När behörigheten är återkallad får Gatebill ingenting mer.</div>
     ${c?.status === "error" ? `<div class="msg err">Den senaste kopplingen misslyckades: ${esc(c.last_error ?? "")}</div>` : ""}
     <ol style="padding-left:18px;line-height:1.5">
       <li>Öppna <a href="https://business.revolut.com/settings/apis?tab=business-api" target="_blank" rel="noopener">Revolut Business → Inställningar → API</a> och lägg till ett API-certifikat.</li>
@@ -918,7 +919,7 @@ async function viewRevolutReturn() {
   const r = await api("exchange", { tenant_id: tid, code: q.get("code") }, { fn: FN_REVOLUT, quiet: true });
   main.innerHTML = r.error
     ? `<div class="card login"><h1>Revolut</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Tillbaka till inställningarna och försök igen</a></p></div>`
-    : `<div class="card login"><h1>Revolut kopplat</h1><div class="msg ok">Från och med nu kommer varje kortbetalning till Gatebill av sig själv. I butiker i nätverket skapas fakturan utan att du gör något; i andra väntar betalningen på sitt underlag som vanligt.</div><p><a href="#/mese"><button class="primary">Till månaden</button></a></p></div>`;
+    : `<div class="card login"><h1>Revolut kopplat</h1><div class="msg ok">Från och med nu kommer varje kortbetalning till Gatebill av sig själv. I butiker i nätverket skapas fakturan av sig själv; i andra ber Gatebill direkt butiken om fakturan, med fakturan redan ifylld och klar att skicka.</div><p><a href="#/mese"><button class="primary">Till månaden</button></a></p></div>`;
 }
 
 // ------------------------------------------------------------------ dipendente
@@ -1306,7 +1307,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612050714-ef0494";
+const BUILD = "202612051348-1e79cc";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

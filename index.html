@@ -889,6 +889,7 @@ async function revolutCard() {
   const cert = await fetch(`${FN_REVOLUT}/cert`, { headers: { apikey: KEY } }).then((x) => x.json()).catch(() => ({}));
   box.innerHTML = `${head}
     <p class="hint">Paghi con la carta Revolut Business e basta: niente QR, niente adesivo. Gatebill riceve il pagamento e, se il negozio è in rete, la fattura nasce da sola. Si collega una volta, dal computer, in tre passi.</p>
+    <div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Cosa vede Gatebill:</b> per ogni pagamento con la carta, importo, negozio, data e ora e le ultime 4 cifre della carta.<br><b>Cosa non può fare:</b> pagare, spostare soldi, vedere il numero completo della carta o la tua password. Il permesso che approvi su Revolut è di sola lettura.<br><b>Come si revoca:</b> da qui con «Scollega», oppure da Revolut Business → Impostazioni → API, in qualsiasi momento. Revocato il permesso, Gatebill non riceve più niente.</div>
     ${c?.status === "error" ? `<div class="msg err">L'ultimo collegamento non è riuscito: ${esc(c.last_error ?? "")}</div>` : ""}
     <ol style="padding-left:18px;line-height:1.5">
       <li>Apri <a href="https://business.revolut.com/settings/apis?tab=business-api" target="_blank" rel="noopener">Revolut Business → Impostazioni → API</a> e aggiungi un certificato API.</li>
@@ -918,7 +919,7 @@ async function viewRevolutReturn() {
   const r = await api("exchange", { tenant_id: tid, code: q.get("code") }, { fn: FN_REVOLUT, quiet: true });
   main.innerHTML = r.error
     ? `<div class="card login"><h1>Revolut</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Torna alle impostazioni e riprova</a></p></div>`
-    : `<div class="card login"><h1>Revolut collegata</h1><div class="msg ok">Da adesso ogni pagamento con la carta arriva in Gatebill da solo. Nei negozi in rete la fattura nasce senza gesti; negli altri il pagamento aspetta il suo documento come sempre.</div><p><a href="#/mese"><button class="primary">Vai al mese</button></a></p></div>`;
+    : `<div class="card login"><h1>Revolut collegata</h1><div class="msg ok">Da adesso ogni pagamento con la carta arriva in Gatebill da solo. Nei negozi in rete la fattura nasce da sola; negli altri Gatebill chiede subito la fattura al negozio, con la fattura già pronta da inviare.</div><p><a href="#/mese"><button class="primary">Vai al mese</button></a></p></div>`;
 }
 
 // ------------------------------------------------------------------ dipendente
@@ -1306,7 +1307,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612050714-ef0494";
+const BUILD = "202612051348-1e79cc";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
