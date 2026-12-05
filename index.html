@@ -19,6 +19,7 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 .bar select{max-width:46vw;min-height:36px;font:inherit}
 @media (max-width:600px){.bar #who{display:none}.bar select{order:5;flex:1 0 100%;max-width:none}}
 .bar .spacer{flex:1}
+.bar #acct{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;color:var(--ink);text-decoration:none}
 nav{display:flex;gap:2px;overflow-x:auto;max-width:1100px;margin:0 auto;padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav a{padding:10px 12px;color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-weight:500}
@@ -91,6 +92,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <div class="brand">Gatebill <span class="hint" id="who"></span></div>
     <select id="tenantSel" hidden></select>
     <div class="spacer"></div>
+    <a href="#/account" id="acct" hidden>Account</a>
     <button id="logout" hidden>Esci</button>
   </div>
   <nav id="nav" hidden>
@@ -117,7 +119,9 @@ const FN = `${SUPABASE_URL}/functions/v1/gatebill`;
 const FN_POS = `${SUPABASE_URL}/functions/v1/gatebill-pos`;   // «Fattura al tap»: funzione separata
 const FN_DOCS = `${SUPABASE_URL}/functions/v1/gatebill-docs`; // documenti: import e fattura leggibile
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
-const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI
+const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
+// Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
+const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Informativa privacy</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Condizioni</a>`;
 const sb = createClient(SUPABASE_URL, KEY);
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -207,6 +211,7 @@ async function loadTenants() {
   };
   $("#who").textContent = session.user.email;
   $("#logout").hidden = false;
+  $("#acct").hidden = false;
   $("#nav").hidden = !tenant || role === "partner";
   $("#logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/accesso"; location.reload(); };
 }
@@ -219,6 +224,7 @@ function viewLogin(msg, next) {
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Entra</button></div>
     <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>.${LANG === "it" ? ` Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>.` : ""} Vuoi solo provare? <a href="#/registrati/prova">Crea un'azienda di prova</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
     ${LANG === "it" ? `<p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>` : ""}
+    <p class="hint">${legalLinks()}</p>
     <p class="hint">${LANG === "sv" ? `<a href="#" id="langIt">Italiano</a> · <b>Svenska</b>` : `<b>Italiano</b> · <a href="#" id="langSv">Svenska</a>`}</p>
     <p class="hint" id="installHint" hidden>Sul telefono Gatebill si installa come app: <span id="installHow"></span></p></div>`;
   installHint();
@@ -271,7 +277,7 @@ function viewSignup(msg) {
     <label>${person ? "Email" : "Email di lavoro"}</label><input id="u_email" type="email" autocomplete="username">
     <label>Password (almeno 8 caratteri)</label><input id="u_pw" type="password" autocomplete="new-password">
     <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
-    <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. ${person ? "I tuoi dati restano tuoi; Gatebill li tratta in Europa e non li vende a nessuno." : "L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo, in Europa."}</p>
+    <p class="hint">Registrandoti accetti le <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">condizioni del servizio</a> e l'<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. ${person ? "I tuoi dati restano tuoi; Gatebill li conserva in Europa e non li vende a nessuno." : "L'azienda resta titolare dei suoi dati; Gatebill li tratta per conto suo e li conserva in Europa."}</p>
     <div class="row" style="margin-top:12px"><button class="primary" id="go">${person ? "Crea il mio account" : trial ? "Crea l'azienda di prova" : "Crea l'azienda"}</button><a href="#/accesso" style="margin-left:12px">Ho già un account</a></div></div>`;
   main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
   $("#go").onclick = async () => {
@@ -320,7 +326,7 @@ function viewSignupSE(msg) {
     <label>Jobbmejl</label><input id="u_email" type="email" autocomplete="username">
     <label>Lösenord (minst 8 tecken)</label><input id="u_pw" type="password" autocomplete="new-password">
     <input id="u_web" style="display:none" tabindex="-1" autocomplete="off">
-    <p class="hint">Genom att registrera dig godkänner du <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">villkoren</a> och <a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">integritetspolicyn</a>. Företaget äger sina uppgifter; Gatebill behandlar dem för företagets räkning, inom EU.</p>
+    <p class="hint">Genom att registrera dig godkänner du <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">villkoren</a> och <a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">integritetspolicyn</a>. Företaget äger sina uppgifter; Gatebill behandlar dem för företagets räkning och lagrar dem inom EU.</p>
     <div class="row" style="margin-top:12px"><button class="primary" id="go">${trial ? "Skapa testföretaget" : "Skapa företaget"}</button><a href="#/accesso" style="margin-left:12px">Jag har redan ett konto</a></div></div>`;
   main.querySelectorAll("button[data-kind]").forEach((b) => { b.onclick = () => { signupKind = b.dataset.kind; viewSignup(); }; });
   $("#go").onclick = async () => {
@@ -361,6 +367,7 @@ function viewMerchantSignup(msg) {
     <label>Chi accetta il mandato (nome e cognome del titolare o legale rappresentante)</label><input id="m_by">
     <div class="card" style="background:var(--neutral);font-size:13px;line-height:1.5"><b>Mandato di fatturazione</b> (versione 2026-12). L'esercente incarica Gatebill (risarcimento.net S.r.l., P.IVA 04080050927) di emettere per suo conto, ai sensi dell'art. 21, comma 1, DPR 633/1972, le fatture elettroniche relative ai pagamenti con carta dei clienti che ne fanno richiesta attraverso Gatebill, con numerazione in sezionale dedicato (serie GB), e di trasmetterle al Sistema di Interscambio. L'esercente resta responsabile dei dati fiscali comunicati e dell'annotazione nei propri registri; Gatebill gli consegna copia di ogni fattura e ogni mese manda a chi gli tiene la contabilità l'elenco delle fatture, con gli importi da scorporare dai corrispettivi già pronti. Il mandato è gratuito e revocabile in ogni momento. <a href="https://gatebill.it/mandato.html" target="_blank" rel="noopener">Testo completo</a>.</div>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="m_ok" style="width:auto;margin-top:4px"> <span>Accetto il mandato e dichiaro di poter impegnare l'attività.</span></label>
+    <p class="hint">${legalLinks()}</p>
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Registra l'attività</button></div></div>`;
   $("#go").onclick = async () => {
     const piva = $("#m_piva").value.replace(/\D/g, "");
@@ -843,7 +850,7 @@ async function viewSettings() {
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option>${LANG === "it" ? `<option value="tbusiness">Telepass TBusiness</option>` : ""}<option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
     ${admin ? `<div class="card" id="rvCard"><h2 style="margin-top:0">Carta Revolut Business: fattura senza gesti</h2><p class="hint">Un attimo…</p></div>` : ""}
     <div class="card"><h2 style="margin-top:0">Persone</h2>
-      ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${ROLE[m.role] ?? m.role}</span></div>`).join("")}
+      ${(members ?? []).map((m) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(m.display_name ?? m.email ?? m.user_id)}</b><span class="hint">${esc(m.email ?? "")} · ${admin && m.user_id !== session.user.id ? `<select data-role="${esc(m.user_id)}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === m.role ? "selected" : ""}>${v}</option>`).join("")}</select>` : ROLE[m.role] ?? m.role}</span></div>`).join("")}
       ${(invites ?? []).map((i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(i.display_name ?? i.email)}</b><span class="hint">${esc(i.email)} · ${ROLE[i.role] ?? i.role} · invitato, non ancora entrato</span></div>`).join("")}
       ${admin ? `<label>Invita</label><div class="row"><input type="text" id="in" placeholder="Nome"><input type="email" id="ie" placeholder="email"><select id="ir"><option value="employee">dipendente</option><option value="ops">amministrazione</option><option value="admin">amministratore</option></select><button id="iadd">Invita</button></div><p class="hint">Chi è invitato entra con email e password; il dipendente riceve le richieste alla sua email.</p>` : ""}</div>
     ${admin ? `<div class="card"><h2 style="margin-top:0">Motore</h2>
@@ -851,9 +858,12 @@ async function viewSettings() {
       <label>Giorni di attesa del documento prima di aprire un'eccezione</label><input type="number" id="grace" value="${settings?.document_grace_days ?? 7}" min="0" max="60">
       <label><input type="checkbox" id="auto" ${settings?.auto_send_requests ? "checked" : ""}> Invia da solo le richieste agli esercenti (senza, restano in coda e le mandi tu)</label>
       <div class="row" style="margin-top:10px"><button class="primary" id="ssave">Salva</button></div></div>` : ""}
-    <div class="card"><h2 style="margin-top:0">La tua password</h2><div class="row"><input type="password" id="np" placeholder="Nuova password (min 8)"><button id="pw">Cambia</button></div></div>`;
+    <div class="card"><h2 style="margin-top:0">La tua password</h2><div class="row"><input type="password" id="np" placeholder="Nuova password (min 8)"><button id="pw">Cambia</button></div></div>
+    <div class="card"><h2 style="margin-top:0">Il tuo account</h2><p class="hint" style="margin:0">${legalLinks()} · <a href="#/account" style="color:var(--bad)">Elimina account</a></p></div>`;
   if (admin) {
     $("#aadd").onclick = async () => { const { error } = await sb.from("accounts").insert({ tenant_id: tenant.id, label: $("#al").value.trim(), source: "statement", provider: $("#ap").value }); if (error) return toast(error.message); viewSettings(); };
+    // Cambio di ruolo (serve anche a nominare un altro amministratore prima di eliminare il proprio account).
+    document.querySelectorAll("select[data-role]").forEach((sel) => { sel.onchange = async () => { const { error } = await sb.from("tenant_members").update({ role: sel.value }).eq("tenant_id", tenant.id).eq("user_id", sel.dataset.role); if (error) return toast(error.message); toast("Ruolo aggiornato"); viewSettings(); }; });
     $("#iadd").onclick = async () => { const { error } = await sb.from("tenant_invites").insert({ tenant_id: tenant.id, email: $("#ie").value.trim().toLowerCase(), role: $("#ir").value, display_name: $("#in").value.trim() || null, invited_by: session.user.id }); if (error) return toast(error.message); toast("Invito registrato"); viewSettings(); };
     $("#ssave").onclick = async () => { const { error } = await sb.from("matching_settings").upsert({ tenant_id: tenant.id, auto_threshold: Number($("#thr").value), document_grace_days: Number($("#grace").value), auto_send_requests: $("#auto").checked }); toast(error ? error.message : "Salvato"); };
   }
@@ -1161,6 +1171,77 @@ async function viewDocSE(id, what) {
   $("#docSE").innerHTML = docHtml + payHtml;
 }
 
+// ------------------------------------------------------------------ account: informativa, condizioni, eliminazione (Apple 5.1.1(v))
+// Prima chiede alla funzione il piano (per ogni azienda cosa succede), poi elimina con la parola ELIMINA
+// e, se l'accesso non è recente, con la password. Le regole stanno in public.account_delete.
+const DEL_ERR = {
+  confirm: "Per confermare scrivi ELIMINA.",
+  reauth: "Scrivi la tua password. Se entri con il link via email, esci, rientra ed elimina entro 15 minuti.",
+  password: "Password sbagliata.",
+  handover: "Prima nomina un altro amministratore in Impostazioni → Persone.",
+  plan_changed: "Qualcosa è cambiato nelle tue aziende: ricarica la pagina e riprova.",
+  revolut: "Non riesco a scollegare Revolut: riprova tra poco.",
+  retry: "I dati sono stati tolti ma il login no: riprova tra poco.",
+};
+async function viewAccount() {
+  document.querySelectorAll("nav a").forEach((a) => a.classList.remove("on"));
+  main.innerHTML = `<h1>Il tuo account</h1>
+    <div class="card"><p style="margin-top:0">Entri con <b>${esc(session.user.email ?? "")}</b>.</p><p class="hint" style="margin-bottom:0">${legalLinks()}</p></div>
+    <div class="card"><h2 style="margin-top:0">Elimina account</h2>
+      <p>Si cancellano il tuo accesso e il tuo profilo, e le aziende a cui appartieni non ti vedono più. Il tuo nome può restare nei movimenti e nei documenti delle aziende, che li conservano per i loro obblighi fiscali.</p>
+      <div id="delPlan" class="hint">Controllo le tue aziende…</div>
+      <div id="delForm" hidden>
+        <p id="delKeep" class="hint" hidden>I dati di un'azienda che si chiude (fatture, file XML, scontrini e movimenti abbinati) restano 60 giorni, il tempo per chiederne una copia a segreteria@risarcimento.net; poi si cancellano. Conservare le fatture per legge resta compito dell'azienda: scaricale prima di chiudere.</p>
+        <div id="delPw" hidden><label>La tua password</label><input type="password" id="delPass" autocomplete="current-password"><p class="hint">Se entri con il link via email, esci, rientra ed elimina entro 15 minuti.</p></div>
+        <label>Per confermare scrivi ELIMINA</label><input type="text" id="delWord" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <div class="row" style="margin-top:10px"><button class="danger" id="delGo" disabled>Elimina il mio account</button></div>
+      </div></div>`;
+  const r = await api("account-delete", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  if (r.error) {
+    $("#delPlan").innerHTML = `<div class="msg err">Non riesco a leggere le tue aziende.</div><div class="row" style="margin-top:8px"><button id="delRetry">Riprova</button></div>`;
+    $("#delRetry").onclick = () => viewAccount();
+    return;
+  }
+  const plan = r.plan ?? [];
+  const line = (p) => {
+    const n = `<b>${esc(p.name)}</b>: `;
+    if (p.action === "leave") return n + (p.demo ? "esci tu, l'azienda dimostrativa resta per gli altri." : "esci tu, l'azienda e i suoi documenti restano a chi ci lavora.");
+    if (p.action === "leave_orphan") return n + "esci tu; nell'azienda non resta nessuno e avvisiamo Gatebill.";
+    if (p.action === "handover") return n + `sei l'unico amministratore e ci lavorano altre persone (${p.others}): prima nomina un altro amministratore in Impostazioni → Persone.`;
+    if (p.action === "purge") return n + (p.kind === "person" ? "il tuo profilo di privato si cancella, con i suoi documenti e movimenti; restano solo le fatture e gli scontrini che l'esercente deve conservare." : "l'azienda di prova si cancella con tutti i suoi dati.");
+    return n + "sei l'unica persona: l'azienda si chiude e i suoi documenti fiscali restano a sua disposizione.";
+  };
+  $("#delPlan").innerHTML = plan.length ? `<ul style="padding-left:18px;margin:6px 0">${plan.map((p) => `<li>${line(p)}</li>`).join("")}</ul>` : "Non appartieni a nessuna azienda.";
+  const blocked = plan.some((p) => p.action === "handover");
+  $("#delForm").hidden = blocked;
+  if (blocked) return;
+  $("#delKeep").hidden = !plan.some((p) => p.action === "close");
+  $("#delPw").hidden = !!r.recent;
+  const word = $("#delWord"), go = $("#delGo");
+  word.oninput = () => { go.disabled = word.value.trim().toUpperCase() !== "ELIMINA"; };
+  go.onclick = async () => {
+    go.disabled = true;
+    const d = await api("account-delete", { confirm: word.value.trim().toUpperCase(), password: $("#delPass").value || undefined, expected: plan.map((p) => ({ tenant_id: p.tenant_id, action: p.action })) }, { fn: FN_ACCOUNT, quiet: true });
+    if (d.error) {
+      go.disabled = false;
+      if (d.code === "reauth" || d.code === "password") $("#delPw").hidden = false;
+      return toast(DEL_ERR[d.code] ?? d.error);
+    }
+    try { await sb.auth.signOut({ scope: "local" }); } catch { /* l'utente non esiste più: basta pulire la sessione locale */ }
+    session = null; tenants = []; tenant = null; role = null;
+    try { localStorage.removeItem("gb.tenant"); } catch { /* storage non disponibile */ }
+    $("#nav").hidden = true; $("#logout").hidden = true; $("#acct").hidden = true; $("#tenantSel").hidden = true; $("#who").textContent = "";
+    history.replaceState(null, "", location.pathname + location.search + "#/accesso");
+    main.innerHTML = `<div class="card login"><h1>Account eliminato</h1>
+      <div class="msg ok">Il tuo accesso e il tuo profilo sono stati cancellati.</div>
+      ${d.closed?.length ? `<p class="hint">I dati delle aziende chiuse restano 60 giorni, poi si cancellano. Per una copia entro quella data: segreteria@risarcimento.net.</p>` : ""}
+      ${d.left?.length ? `<p class="hint">I documenti delle aziende in cui lavoravi restano a loro.</p>` : ""}
+      <p class="hint">${legalLinks()}</p>
+      <div class="row" style="margin-top:12px"><button id="delBack">Torna all'accesso</button></div></div>`;
+    $("#delBack").onclick = () => viewLogin();
+  };
+}
+
 // ------------------------------------------------------------------ router
 async function route() {
   const h = location.hash || "#/mese";
@@ -1173,9 +1254,11 @@ async function route() {
   if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
-    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore, oppure <a href="#/nuova-azienda">crea un'azienda</a>.</div>`; return; }
+    if (h.startsWith("#/account")) return viewAccount();
+    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore, oppure <a href="#/nuova-azienda">crea un'azienda</a>.<br><a href="#/account">Il tuo account</a></div>`; return; }
   }
   if (h.startsWith("#/nuova-azienda")) return viewNewCompany();
+  if (h.startsWith("#/account")) return viewAccount();
   if (claim) return viewClaim(claim[1]);
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (h.startsWith("#/cartella/") ? "#/cartelle" : h).startsWith(a.getAttribute("href"))));
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
@@ -1223,7 +1306,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612042114-33dfc9";
+const BUILD = "202612050714-ef0494";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
