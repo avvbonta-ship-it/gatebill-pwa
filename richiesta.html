@@ -137,7 +137,7 @@
   $("payWhen").textContent = paid.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) + (p.card_last4 ? ` · carta ****${p.card_last4}` : "");
   $("payAmount").textContent = eur(p.amount, p.currency);
   $("b_name").textContent = b.name;
-  const lines = [b.piva ? `P.IVA ${b.piva}` : "", b.cf ? `C.F. ${b.cf}` : "", [b.address, [b.cap, b.city].filter(Boolean).join(" "), b.province ? `(${b.province})` : ""].filter(Boolean).join(", "),
+  const lines = [b.piva ? `P.IVA ${b.piva}` : "", b.cf ? `C.F. ${b.cf}` : "", [b.address, [b.cap, b.city, b.province ? `(${b.province})` : ""].filter(Boolean).join(" ")].filter(Boolean).join(", "),
     `Codice destinatario ${b.sdi_code}`, b.pec ? `PEC ${b.pec}` : "", b.person ? "Cliente privato: la fattura gli arriva nell'area riservata dell'Agenzia delle Entrate." : ""].filter(Boolean);
   for (const l of lines) { const e = document.createElement("p"); e.textContent = l; $("b_lines").appendChild(e); }
   for (const k of ["name", "piva", "cf", "address", "cap", "city", "province", "email"]) $("s_" + k).value = s[k] || "";
