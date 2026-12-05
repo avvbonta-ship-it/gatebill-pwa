@@ -516,7 +516,8 @@ function sieExport(rows, ym, folders = []) {
 // Per chi è già entrato: niente nuovo utente né password. L'azienda di prova non chiede P.IVA né SdI
 // e le sue fatture non partono mai: serve a provare import, cartelle, simulatore con dati propri.
 function viewNewCompany() {
-  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Nytt företag</h1>
+  if (LANG === "it" && location.hash.includes("privato")) return viewNewPerson();
+  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Nytt företag</h1>${LANG === "it" ? `<p class="hint">Vuoi usare Gatebill anche per le spese personali? <a href="#/nuova-azienda/privato">Aggiungi un profilo privato, per te o per un familiare</a>.</p>` : ""}
     <p class="lead">Det läggs till ditt konto (${esc(session.user.email)}): du blir administratör och väljer det i menyn högst upp.</p>
     <label>Företagsnamn</label><input type="text" id="n_name" style="width:100%" placeholder="t.ex. Lindqvist Transport AB">
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400"><input type="checkbox" id="n_test" checked style="margin-top:3px"> <span><b>Testföretag</b><br><span class="hint">${LANG === "sv" ? "Utan organisationsnummer: bara för att prova appen." : "Senza partita IVA e senza codice SdI. Nessuna fattura viene trasmessa all'Agenzia delle Entrate."}</span></span></label>
@@ -541,6 +542,30 @@ function viewNewCompany() {
     tenants = []; await loadTenants();
     toast(`${r.name}: skapat`);
     location.hash = "#/importa";
+  };
+}
+
+// Il profilo privato sullo stesso account: lo stesso utente passa dall'azienda a sé stesso dal menu in alto.
+function viewNewPerson() {
+  main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Profilo privato</h1>
+    <p class="lead">Per te o per un familiare: lo aggiungi al tuo account (${esc(session.user.email)}) e lo scegli dal menu in alto, come un'azienda. Le fatture delle spese personali arrivano intestate al codice fiscale della persona. Gratis.</p>
+    <div class="row"><div><label>Nome</label><input type="text" id="p_first" autocomplete="given-name"></div><div><label>Cognome</label><input type="text" id="p_last" autocomplete="family-name"></div></div>
+    <label>Codice fiscale</label><input type="text" id="p_cf" maxlength="16" style="text-transform:uppercase;width:100%">
+    <label>Indirizzo di residenza</label><input type="text" id="p_addr" style="width:100%" autocomplete="street-address">
+    <div class="row"><div><label>CAP</label><input type="text" id="p_cap" maxlength="5" inputmode="numeric" style="width:90px"></div><div><label>Comune</label><input type="text" id="p_city"></div><div><label>Provincia</label><input type="text" id="p_prov" maxlength="2" style="width:60px;text-transform:uppercase"></div></div>
+    <p class="hint">L'indirizzo serve al negozio per intestare la fattura. Un profilo per ogni persona: la banca la collega chi ne è titolare.</p>
+    <div class="row" style="margin-top:14px"><button class="primary" id="p_go">Crea il profilo</button><button id="p_back">Avbryt</button></div></div>`;
+  $("#p_back").onclick = () => history.back();
+  $("#p_go").onclick = async () => {
+    const cf = $("#p_cf").value.toUpperCase().replace(/\s/g, "");
+    if (!cfOk(cf)) return toast("Codice fiscale non valido: controlla i 16 caratteri");
+    $("#p_go").disabled = true;
+    const r = await api("tenant-new", { kind: "person", first_name: $("#p_first").value.trim(), last_name: $("#p_last").value.trim(), cf, address: $("#p_addr").value.trim(), cap: $("#p_cap").value.trim(), city: $("#p_city").value.trim(), province: $("#p_prov").value.trim() }, { fn: FN_ACCOUNT, quiet: true });
+    if (r.error) { $("#p_go").disabled = false; return toast(r.error); }
+    store.set("gb.tenant", r.tenant_id);
+    tenants = []; await loadTenants();
+    toast("Profilo privato creato");
+    location.hash = "#/impostazioni";
   };
 }
 
@@ -847,7 +872,7 @@ async function viewSettings() {
     sb.from("matching_settings").select("*").eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   const admin = role === "admin";
-  main.innerHTML = `<h1>Inställningar</h1><p class="hint" style="margin:-6px 0 12px">Appversion: ${esc(BUILD)} · <a href="#/nuova-azienda">+ Lägg till ett företag</a></p>
+  main.innerHTML = `<h1>Inställningar</h1><p class="hint" style="margin:-6px 0 12px">Appversion: ${esc(BUILD)} · <a href="#/nuova-azienda">+ Lägg till ett företag</a>${LANG === "it" ? ` · <a href="#/nuova-azienda/privato">+ Profilo privato (tu o un familiare)</a>` : ""}</p>
     <div class="card"><h2 style="margin-top:0">Konton och kort</h2>
       ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "kontoutdrag" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Inga konton.</div>`}
       ${admin ? `<label>Nytt konto eller kort</label><div class="row"><input type="text" id="al" placeholder="t.ex. Företagskort SEB"><select id="ap"><option value="generic">Bank / kort</option>${LANG === "it" ? `<option value="tbusiness">Telepass TBusiness</option>` : ""}<option value="revolut">Revolut Business</option></select><button id="aadd">Lägg till</button></div>` : ""}</div>
@@ -1509,7 +1534,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612051707-09805c";
+const BUILD = "202612051727-75a436";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
