@@ -176,7 +176,16 @@ async function contaDaGuardare() {
   return n;
 }
 /** Dove sta una spesa utan underlag, in parole: la richiesta, il sollecito, o GateBill che ci lavora. */
+function richiestaCarta(t) {
+  return (t.aut ?? []).flatMap((a) => a.req ? [].concat(a.req) : [])[0] ?? null;
+}
+const quando = (iso) => new Date(iso).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 function statoRichiesta(t) {
+  const c = richiestaCarta(t);
+  if (c && c.status === "sent" && c.sent_at) return `Faktura begärd ${quando(c.sent_at)}`;
+  if (c && ["issued", "already_issued"].includes(c.status)) return "Fattura emessa dal negozio";
+  if (c && c.status === "declined") return "Il negozio non la emette";
+  if (c && c.status === "queued") return "Förfrågan skickas";
   const reqs = (t.exc ?? []).filter((e) => ["open", "requested"].includes(e.status)).flatMap((e) => e.requests ?? []);
   const r = reqs.filter((x) => IN_CORSO.includes(x.status)).sort((a, b) => String(b.sent_at ?? "").localeCompare(String(a.sent_at ?? "")))[0];
   if (!r) return "Pågår";
@@ -491,7 +500,7 @@ async function viewMonth() {
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Klart: ${r.matched_auto + r.matched_periodic} matchade, ${r.exceptions_opened} nya avvikelser`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
   const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), exc:exceptions(status, requests(status, sent_at)), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), exc:exceptions(status, requests(status, sent_at)), aut:card_authorizations(req:card_invoice_requests(status, sent_at, recipient)), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
       .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
     sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
     loadFolders(),
@@ -523,7 +532,7 @@ async function viewMonth() {
     const mt = (t.matches ?? [])[0]; const d = mt?.document;
     const doc = d ? `<a href="#/doc/${d.id}" title="Öppna underlaget">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · att bekräfta" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Det banken vet om betalningen" class="sub">${t.tipo === "transfer" ? "Överföring" : t.tipo && t.tipo.startsWith("card_") ? "Kortbetalning" : "Transaktion"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· underlag saknas</span>`}`;
-    const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${t.status === "exception" ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
+    const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${(t.status === "exception" || richiestaCarta(t)) && !/^matched/.test(t.status) ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
     return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
@@ -1382,6 +1391,18 @@ ${row("Carta", a.card_last4 ? "•••• " + a.card_last4 + (a.card_holder ? 
 </article></body></html>`;
 }
 
+/** Sulla ricevuta di un pagamento con carta: se e quando GateBill ha chiesto la fattura al negozio, e a chi. */
+async function bannerRichiesta(tid) {
+  const { data } = await sb.from("card_authorizations").select("req:card_invoice_requests(status, sent_at, recipient, merchant_name)").eq("transaction_id", tid).limit(1).maybeSingle();
+  const c = data?.req ? [].concat(data.req)[0] : null;
+  if (!c) return;
+  const testo = c.status === "sent" && c.sent_at ? `Fattura richiesta a ${c.merchant_name ?? "negozio"} il ${quando(c.sent_at)}${c.recipient ? " (" + c.recipient + ")" : ""}. Arriva qui da sola appena la emette.`
+    : c.status === "issued" || c.status === "already_issued" ? "Il negozio ha emesso la fattura."
+    : c.status === "declined" ? "Il negozio ha risposto che non emette la fattura."
+    : c.status === "queued" ? "Richiesta di fattura in partenza." : null;
+  if (!testo || !$("#docFrame")) return;
+  $("#docFrame").insertAdjacentHTML("beforebegin", `<div class="msg ok" style="margin:8px 0">${esc(testo)}</div>`);
+}
 async function viewDoc(id, what = "document") {
   if (SE()) return viewDocSE(id, what);
   main.innerHTML = `<div class="docbar"><a href="#/mese"><button>← Månad</button></a><span class="sub" id="docTitle">${what === "payment" ? "Öppnar kortbetalningen…" : "Öppnar underlaget…"}</span><span id="docOpen"></span></div><div class="docframe" id="docFrame"></div>`;
@@ -1394,6 +1415,7 @@ async function viewDoc(id, what = "document") {
   }
   if (!r) r = what === "payment" ? await api("payment", { transaction_id: id }, { quiet: true, fn: FN_DOCS }) : await api("render", { document_id: id }, { quiet: true, fn: FN_DOCS });
   if (r.error) { $("#docTitle").textContent = r.error; return; }
+  if (what === "payment") bannerRichiesta(id);
   const frame = document.createElement("iframe");
   frame.title = "Underlag"; frame.setAttribute("referrerpolicy", "no-referrer");
   if (r.url) {
@@ -1612,7 +1634,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612062137-9f76f9";
+const BUILD = "202612062205-0f1f52";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
