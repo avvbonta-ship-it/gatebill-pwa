@@ -98,7 +98,7 @@ td.date{white-space:nowrap;color:var(--muted)}
   <nav id="nav" hidden>
     <a href="#/mese" data-co>Mese</a>
     <a href="#/cartelle" data-co>Progetti e trasferte</a>
-    <a href="#/eccezioni" data-co>Eccezioni<span class="n" id="excN"></span></a>
+    <a href="#/eccezioni" data-co>Da guardare<span class="n" id="excN"></span></a>
     <a href="#/spese" data-pe hidden>Spese</a>
     <a href="#/documenti">Documenti</a>
     <a href="#/tocchi" data-it>Tocchi</a>
@@ -148,9 +148,38 @@ function setLang(want) {
   return true;
 }
 const SE = () => tenant?.country === "SE";
-const STATUS = { imported: "Importato", merchant_identified: "Esercente trovato", document_found: "Documento proposto", matched_auto: "Abbinato", matched_confirmed: "Abbinato, confermato", exception: "Eccezione", closed: "Chiuso" };
+const STATUS = { imported: "Importato", merchant_identified: "Esercente trovato", document_found: "Documento proposto", matched_auto: "Abbinato", matched_confirmed: "Abbinato, confermato", exception: "In lavorazione", closed: "Chiuso" };
 const KIND = { payroll: "Stipendio", payout: "Pagamento a cliente", owner: "Socio", tax: "Tasse", internal: "Giroconto", other: "Non è una spesa" };
 const ROLE = { admin: "amministratore", ops: "amministrazione", employee: "dipendente", partner: "partner" };
+// «Da guardare»: GateBill mostra solo quello che non può risolvere da solo. Una spesa senza
+// documento per cui una richiesta è partita (o sollecitata) la segue GateBill; una appena
+// aperta ha un giorno di tempo (l'AI cerca l'esercente ogni ora, le richieste partono da sole).
+// Restano: gli abbinamenti da confermare e le spese ferme da più di un giorno senza richiesta.
+const IN_CORSO = ["queued", "sent", "reminded_1", "reminded_2"];
+function daGuardare(list) {
+  const ieri = Date.now() - 864e5;
+  return (list ?? []).filter((e) => {
+    if ((e.transaction?.matches ?? []).some((x) => x.status === "proposed")) return true;
+    if ((e.requests ?? []).some((r) => IN_CORSO.includes(r.status))) return false;
+    return Date.parse(e.opened_at) < ieri;
+  });
+}
+async function contaDaGuardare() {
+  const { data } = await sb.from("exceptions").select("id, opened_at, requests(status), transaction:transactions(matches(status))")
+    .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).limit(5000);
+  const n = daGuardare(data).length;
+  const el = document.getElementById("excN"); if (el) el.textContent = n || "";
+  return n;
+}
+/** Dove sta una spesa senza documento, in parole: la richiesta, il sollecito, o GateBill che ci lavora. */
+function statoRichiesta(t) {
+  const reqs = (t.exc ?? []).filter((e) => ["open", "requested"].includes(e.status)).flatMap((e) => e.requests ?? []);
+  const r = reqs.filter((x) => IN_CORSO.includes(x.status)).sort((a, b) => String(b.sent_at ?? "").localeCompare(String(a.sent_at ?? "")))[0];
+  if (!r) return "In lavorazione";
+  if (r.status === "queued") return "Richiesta in partenza";
+  if (r.status === "reminded_1" || r.status === "reminded_2") return "Fattura sollecitata";
+  return r.sent_at ? `Fattura richiesta il ${dmy(r.sent_at.slice(0, 10))}` : "Fattura richiesta";
+}
 const REASON = { merchant_unknown: "Esercente non identificato", document_missing: "Documento non trovato", amount_mismatch: "Importo diverso", wrong_piva: "Documento senza P.IVA del cliente" };
 
 let session = null, tenants = [], tenant = null, role = null, isOps = null;
@@ -458,7 +487,7 @@ async function viewMonth() {
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
   const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), exc:exceptions(status, requests(status, sent_at)), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
       .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
     sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
     loadFolders(),
@@ -477,8 +506,9 @@ async function viewMonth() {
     <div class="tile good"><b>${m.auto_match_pct != null ? m.auto_match_pct + "%" : "—"}</b><small>Abbinamento automatico fuori rete</small></div>
     <div class="tile good"><b>${m.invoice_recovery_pct != null ? m.invoice_recovery_pct + "%" : "—"}</b><small>Con fattura</small></div>
     <div class="tile"><b>${m.vat_documented != null ? eur(m.vat_documented) : "—"}</b><small>IVA documentata</small></div>
-    <div class="tile warn"><b>${m.exceptions_open ?? 0}</b><small>Eccezioni aperte</small></div>
+    <div class="tile warn"><b id="tdg">…</b><small>Da guardare</small></div>
     ${LANG === "sv" ? "" : `<div class="tile"><b>${m.in_network ?? 0}</b><small>In rete Telepass</small></div>`}`;
+  contaDaGuardare().then((n) => { const b = document.getElementById("tdg"); if (b) b.textContent = n; });
   if (rows.length === 0 && !session_.get("gb.mese") && !AUTO_YM) {   // mese vuoto alla prima apertura: si va all'ultimo mese con movimenti
     const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).order("booking_date", { ascending: false }).limit(1).maybeSingle();
     if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewMonth(); }
@@ -488,7 +518,7 @@ async function viewMonth() {
     const mt = (t.matches ?? [])[0]; const d = mt?.document;
     const doc = d ? `<a href="#/doc/${d.id}" title="Apri il documento">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · da confermare" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Quello che la banca sa di questo pagamento" class="sub">${t.tipo === "transfer" ? "Contabile bonifico" : t.tipo && t.tipo.startsWith("card_") ? "Ricevuta di pagamento" : "Movimento"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· manca il documento fiscale</span>`}`;
-    const chip = t.in_network ? `<span class="chip rete">In rete · documentata alla fonte</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${STATUS[t.status] ?? t.status}</span>`;
+    const chip = t.in_network ? `<span class="chip rete">In rete · documentata alla fonte</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${t.status === "exception" ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
     return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "in attesa della banca" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
@@ -751,13 +781,15 @@ async function viewFolder(id) {
 
 // ------------------------------------------------------------------ eccezioni
 async function viewExceptions() {
-  main.innerHTML = `<h1>Eccezioni</h1><p class="lead">Un motivo per riga. Ogni decisione insegna al sistema: la prossima volta lo stesso esercente viene riconosciuto da solo.</p><div id="list"><div class="empty">Caricamento…</div></div>`;
-  const { data, error } = await sb.from("exceptions")
+  main.innerHTML = `<h1>Da guardare</h1><p class="lead">Solo quello che GateBill non riesce a chiudere da solo. Il resto lo segue lui: richiede le fatture, sollecita, abbina.</p><div id="list"><div class="empty">Caricamento…</div></div>`;
+  let { data, error } = await sb.from("exceptions")
     .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
   if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const tutte = data;
+  data = daGuardare(data);
   $("#excN").textContent = data.length || "";
-  if (data.length === 0) { $("#list").innerHTML = `<div class="empty">Nessuna eccezione aperta. Tutte le spese sono documentate o in attesa del documento entro i giorni di tolleranza.</div>`; return; }
+  if (data.length === 0) { $("#list").innerHTML = `<div class="empty">Niente da guardare.${tutte.length ? ` GateBill sta seguendo ${tutte.length === 1 ? "una spesa" : tutte.length + " spese"} senza documento: richieste e solleciti partono da soli.` : " Tutte le spese hanno il loro documento."}</div>`; return; }
   $("#list").innerHTML = data.map((e) => {
     const t = e.transaction; const m = t.merchant; const prop = (t.matches ?? []).find((x) => x.status === "proposed"); const req = e.requests ?? [];
     const cand = e.candidate ? `<div class="cand">Candidato: <a href="#/doc/${e.candidate.id}">fattura ${esc(e.candidate.number ?? "")}</a> di ${esc(e.candidate.supplier_name ?? "")} del ${dmy(e.candidate.doc_date)}, ${eur(e.candidate.gross_amount, t.currency)}${e.candidate.supplier_piva ? ` · P.IVA ${esc(e.candidate.supplier_piva)}` : ""}</div>` : "";
@@ -1574,7 +1606,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612062133-a1df95";
+const BUILD = "202612062135-8f2e20";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
