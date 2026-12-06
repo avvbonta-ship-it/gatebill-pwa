@@ -155,6 +155,10 @@ const ROLE = { admin: "amministratore", ops: "amministrazione", employee: "dipen
 // documento per cui una richiesta è partita (o sollecitata) la segue GateBill; una appena
 // aperta ha un giorno di tempo (l'AI cerca l'esercente ogni ora, le richieste partono da sole).
 // Restano: gli abbinamenti da confermare e le spese ferme da più di un giorno senza richiesta.
+/** Nello stesso giorno, prima l'ultimo pagamento: conta l'ora dell'autorizzazione, quando c'è. */
+function ordinaPerOra(rows) {
+  (rows ?? []).sort((a, b) => String(b.booking_date).localeCompare(String(a.booking_date)) || String(b.ora ?? "").localeCompare(String(a.ora ?? "")));
+}
 const IN_CORSO = ["queued", "sent", "reminded_1", "reminded_2"];
 function daGuardare(list) {
   const ieri = Date.now() - 864e5;
@@ -487,12 +491,13 @@ async function viewMonth() {
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
   const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), exc:exceptions(status, requests(status, sent_at)), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, folder_id, status, kind, in_network, tipo:raw->>type, st:raw->>state, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name, category), exc:exceptions(status, requests(status, sent_at)), matches(status, score, method, document:documents(id, kind, number, doc_date, supplier_name, gross_amount, vat_amount))")
       .eq("tenant_id", tenant.id).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(2000),
     sb.from("metrics_monthly").select("*").eq("tenant_id", tenant.id).eq("month", from).maybeSingle(),
     loadFolders(),
   ]);
   if (error) { main.insertAdjacentHTML("beforeend", `<div class="msg err">${esc(error.message)}</div>`); return; }
+  ordinaPerOra(rows);
   const m = { ...(met ?? {}) };
   // Sverige: ett kvitto räcker som underlag (också för momsen), så andelen och momsen räknas på alla underlag, inte bara fakturor.
   if (SE() && rows) {
@@ -1214,11 +1219,12 @@ async function viewSpese() {
   main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Carico…</p></div></div>`;
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewSpese(); };
   const [{ data: rows, error }, { data: conns }] = await Promise.all([
-    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
       .eq("tenant_id", tenant.id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(1000),
     sb.from("bank_connections").select("id").eq("tenant_id", tenant.id).eq("status", "active").limit(1),
   ]);
   if (error) { $("#sp").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  ordinaPerOra(rows);
   const noBank = !conns?.length;
   if (!rows?.length) {
     if (!session_.get("gb.mese") && !AUTO_YM) {
@@ -1606,7 +1612,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612062135-8f2e20";
+const BUILD = "202612062137-9f76f9";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
