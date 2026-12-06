@@ -128,6 +128,7 @@ const sb = createClient(SUPABASE_URL, KEY);
 
 const $ = (s, el = document) => el.querySelector(s);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage non disponibile */ } } };
+let AUTO_YM = null;   // mese scelto dall'app perché quello corrente era vuoto: solo in memoria, così quando arrivano movimenti nuovi si torna al mese corrente
 const session_ = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* idem */ } } };
 const main = $("#main");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -447,13 +448,13 @@ async function viewOps() {
 
 // ------------------------------------------------------------------ mese
 async function viewMonth() {
-  const ym = session_.get("gb.month") || thisMonth();
+  const ym = session_.get("gb.mese") || AUTO_YM || thisMonth();
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
     <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Esporta CSV</button>${SE() ? `<button id="sie">Exportera SIE (Fortnox)</button>` : ""}<button id="run">Aggiorna abbinamenti</button></div>
     <div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Caricamento…</div></div>`;
   if (!SE() && PENDING_ON) loadPending(from, to);
-  $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewMonth(); };
+  $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
 
   const [{ data: rows, error }, { data: met }, folders] = await Promise.all([
@@ -478,9 +479,9 @@ async function viewMonth() {
     <div class="tile"><b>${m.vat_documented != null ? eur(m.vat_documented) : "—"}</b><small>IVA documentata</small></div>
     <div class="tile warn"><b>${m.exceptions_open ?? 0}</b><small>Eccezioni aperte</small></div>
     ${LANG === "sv" ? "" : `<div class="tile"><b>${m.in_network ?? 0}</b><small>In rete Telepass</small></div>`}`;
-  if (rows.length === 0 && !session_.get("gb.month")) {   // mese vuoto alla prima apertura: si va all'ultimo mese con movimenti
+  if (rows.length === 0 && !session_.get("gb.mese") && !AUTO_YM) {   // mese vuoto alla prima apertura: si va all'ultimo mese con movimenti
     const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).order("booking_date", { ascending: false }).limit(1).maybeSingle();
-    if (last && last.booking_date.slice(0, 7) !== ym) { session_.set("gb.month", last.booking_date.slice(0, 7)); return viewMonth(); }
+    if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewMonth(); }
   }
   if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Nessun movimento in questo mese. Carica un estratto da «Importa».</div>`; return; }
   $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th class="num">Importo</th><th>Documento</th><th>Stato</th><th>Cartella</th></tr></thead><tbody>${rows.map((t) => {
@@ -1176,10 +1177,10 @@ async function viewTap(code) {
 // Con la banca collegata ogni pagamento arriva qui da solo, con il suo documento: dal negozio Gatebill
 // subito, dagli altri negozi quando rispondono alla richiesta di fattura che Gatebill manda per conto del privato.
 async function viewSpese() {
-  const ym = session_.get("gb.month") || thisMonth();
+  const ym = session_.get("gb.mese") || AUTO_YM || thisMonth();
   const { from, to } = monthRange(ym);
   main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Carico…</p></div></div>`;
-  $("#month").onchange = (e) => { session_.set("gb.month", e.target.value); viewSpese(); };
+  $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewSpese(); };
   const [{ data: rows, error }, { data: conns }] = await Promise.all([
     sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
       .eq("tenant_id", tenant.id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).in("matches.status", ["auto", "confirmed", "proposed"]).order("booking_date", { ascending: false }).limit(1000),
@@ -1188,9 +1189,9 @@ async function viewSpese() {
   if (error) { $("#sp").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const noBank = !conns?.length;
   if (!rows?.length) {
-    if (!session_.get("gb.month")) {
+    if (!session_.get("gb.mese") && !AUTO_YM) {
       const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).lt("amount", 0).order("booking_date", { ascending: false }).limit(1).maybeSingle();
-      if (last && last.booking_date.slice(0, 7) !== ym) { session_.set("gb.month", last.booking_date.slice(0, 7)); return viewSpese(); }
+      if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewSpese(); }
     }
     $("#sp").innerHTML = noBank
       ? `<p class="lead">Collega la tua banca: ogni pagamento con la carta arriva qui da solo, e per ognuno Gatebill chiede al negozio la fattura a tuo nome.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis.</p>`
@@ -1573,7 +1574,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612061110-1c83ef";
+const BUILD = "202612062119-cf6dad";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
