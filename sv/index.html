@@ -270,8 +270,27 @@ const ATTRIB = (() => {
     return saved;
   } catch { return null; }
 })();
+// Percorso anonimo (funnel_events): stesso identificativo del sito se arriva nel link (gb_sid), altrimenti uno nuovo.
+const SID = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("gb_sid");
+    if (q && /^[a-z0-9]{8,32}$/.test(q)) { localStorage.setItem("gb.sid", q); return q; }
+    let s = localStorage.getItem("gb.sid");
+    if (!s) { s = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem("gb.sid", s); }
+    return s;
+  } catch { return null; }
+})();
+function track(event, page, detail) {
+  if (!SID) return;
+  try {
+    fetch(`${SUPABASE_URL}/rest/v1/funnel_events`, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", apikey: KEY, Prefer: "return=minimal" },
+      body: JSON.stringify({ sid: SID, event, page: ("app" + (LANG === "sv" ? "/sv" : "") + " " + page).slice(0, 80), detail: detail ? String(detail).slice(0, 160) : null,
+        source: ATTRIB?.utm_source ?? ATTRIB?.ref ?? null, campaign: ATTRIB?.utm_campaign ?? null, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent) }) }).catch(() => {});
+  } catch { /* niente */ }
+}
 function viewSignup(msg) {
   $("#nav").hidden = true;
+  track(msg ? "error" : "form", "registrati/" + signupKind, msg);
   if (LANG === "sv") return viewSignupSE(msg);
   const person = signupKind === "person", trial = signupKind === "test";
   main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : trial ? "Prova Gatebill" : "Registra la tua azienda"}</h1>
@@ -308,6 +327,7 @@ function viewSignup(msg) {
     }
     const body = { source: ATTRIB, company, user: { email, password, display_name: person ? `${company.first_name} ${company.last_name}` : $("#u_name").value }, website: $("#u_web").value };
     $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
+    track("submit", "registrati/" + signupKind);
     const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
     if (r.error) {
       viewSignup(r.error);
@@ -315,6 +335,7 @@ function viewSignup(msg) {
       for (const [k, v] of [...fields, ["c_addr", company.address], ["c_cap", company.cap], ["c_city", company.city], ["c_prov", company.province], ["u_email", email]]) { const el = $("#" + k); if (el) el.value = v ?? ""; }
       return;
     }
+    track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
     tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
@@ -324,6 +345,7 @@ function viewSignup(msg) {
 // Registrering för företag i Sverige: organisationsnummer i stället för partita IVA, inga SdI/PEC, SEK.
 function orgnrOk(n) { if (!/^\d{10}$/.test(n)) return false; let t = 0; for (let i = 0; i < 9; i++) { let d = +n[i] * (i % 2 === 0 ? 2 : 1); if (d > 9) d -= 9; t += d; } return (10 - t % 10) % 10 === +n[9]; }
 function viewSignupSE(msg) {
+  track(msg ? "error" : "form", "registrati/" + signupKind, msg);
   const trial = signupKind === "test";
   main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${trial ? "Prova Gatebill" : "Registrera ditt företag"}</h1>
     <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!trial ? "primary" : ""}" data-kind="company" style="flex:1">Företag</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Testföretag</button></div>
@@ -350,6 +372,7 @@ function viewSignupSE(msg) {
     if (!trial && !orgnrOk(org)) return viewSignupSE("Ogiltigt organisationsnummer: kontrollera de 10 siffrorna");
     const company = trial ? { kind: "test", country: "SE", name: $("#c_name").value } : { country: "SE", name: $("#c_name").value, org_number: org, address: $("#c_addr").value, cap: $("#c_cap").value, city: $("#c_city").value };
     const body = { source: ATTRIB, country: "SE", company, user: { email, password, display_name: $("#u_name").value }, website: $("#u_web").value };
+    track("submit", "registrati/" + signupKind);
     $("#go").disabled = true; $("#go").textContent = "Ett ögonblick…";
     const r = await fetch(`${FN_ACCOUNT}/signup`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Nätverket svarar inte" }));
     if (r.error) {
@@ -357,6 +380,7 @@ function viewSignupSE(msg) {
       for (const [k, v] of [["c_name", company.name], ["c_org", company.org_number], ["c_addr", company.address], ["c_cap", company.cap], ["c_city", company.city], ["u_name", body.user.display_name], ["u_email", email]]) { const el = $("#" + k); if (el) el.value = v ?? ""; }
       return;
     }
+    track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin("Företaget är skapat: logga in med e-post och lösenord");
     tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
@@ -365,6 +389,7 @@ function viewSignupSE(msg) {
 
 // ------------------------------------------------------------------ esercente: registrazione dal web (senza terminale)
 function viewMerchantSignup(msg) {
+  track(msg ? "error" : "form", "esercente", msg);
   $("#nav").hidden = true;
   main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Fattura al tap per la tua attività</h1>
     <p class="hint">Il cliente aziendale paga con la carta e la fattura intestata alla sua azienda nasce da sola: emessa per tuo conto, trasmessa a SdI, conservata, con una copia nel tuo gestionale. Tu non scrivi più una fattura. Gratis per l'esercente.</p>
@@ -388,8 +413,10 @@ function viewMerchantSignup(msg) {
     const body = { platform: "web", piva, cf: $("#m_cf").value || null, name: $("#m_name").value, address: $("#m_addr").value, cap: $("#m_cap").value, city: $("#m_city").value, province: $("#m_prov").value,
       regime_fiscale: $("#m_regime").value, vat_rate_default: Number($("#m_vat").value), email: $("#m_email").value, phone: $("#m_phone").value, pec: $("#m_pec").value, accept: true, accepted_by: $("#m_by").value.trim(), label: "registrazione web" };
     $("#go").disabled = true;
+    track("submit", "esercente");
     const r = await fetch(`${FN_POS}/register`, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Rete non raggiungibile" }));
-    if (r.error) { $("#go").disabled = false; return toast(r.error); }
+    if (r.error) { track("error", "esercente", r.error); $("#go").disabled = false; return toast(r.error); }
+    track("done", "esercente");
     main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Grazie, ${esc(body.name)}</h1>
       <div class="msg ok">${r.status === "active" ? "La tua attività è attiva: le fatture al tap partono subito." : "Attività registrata. Gatebill verifica i dati e ti attiva, di solito entro un giorno lavorativo: ti scriviamo a " + esc(body.email || "l'indirizzo indicato") + "."}</div>
       <p>Poi: se hai un Nexi SmartPOS, installa <b>Gatebill Cassa</b> dal marketplace del terminale e accedi con la stessa partita IVA. Negli altri casi ti contattiamo noi.</p>
@@ -1546,7 +1573,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612051733-31b1a8";
+const BUILD = "202612061110-1c83ef";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
