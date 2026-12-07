@@ -128,6 +128,10 @@ const sb = createClient(SUPABASE_URL, KEY);
 
 const $ = (s, el = document) => el.querySelector(s);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage non disponibile */ } } };
+// App per iPhone (WKWebView, user agent «GatebillApp-iOS»): per la regola 3.1.1 dell'App Store qui
+// non si registrano aziende, aziende di prova o esercenti; si entra con un account già creato (o
+// da privato, gratis). La registrazione delle aziende resta sul sito e sulla app web.
+const IOS_APP = /GatebillApp-iOS/.test(navigator.userAgent);
 let AUTO_YM = null;   // mese scelto dall'app perché quello corrente era vuoto: solo in memoria, così quando arrivano movimenti nuovi si torna al mese corrente
 const session_ = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* idem */ } } };
 const main = $("#main");
@@ -258,7 +262,7 @@ async function loadTenants() {
   role = tenant?.role ?? null;
   if (tenant && setLang(tenant.country === "SE" ? "sv" : "it")) return;
   const sel = $("#tenantSel");
-  sel.innerHTML = tenants.map((t) => `<option value="${t.id}"${t.id === tenant?.id ? " selected" : ""}>${esc(t.name)}</option>`).join("") + `<option value="__new">+ Nuova azienda…</option>`;
+  sel.innerHTML = tenants.map((t) => `<option value="${t.id}"${t.id === tenant?.id ? " selected" : ""}>${esc(t.name)}</option>`).join("") + (IOS_APP ? "" : `<option value="__new">+ Nuova azienda…</option>`);
   sel.hidden = !tenants.length;
   sel.onchange = () => {
     if (sel.value === "__new") { sel.value = tenant?.id ?? ""; location.hash = "#/nuova-azienda"; return; }
@@ -277,8 +281,8 @@ function viewLogin(msg, next) {
     <label>Email</label><input type="email" id="email" autocomplete="username">
     <label>Password</label><input type="password" id="pw" autocomplete="current-password">
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Entra</button></div>
-    <p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>.${LANG === "it" ? ` Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>.` : ""} Vuoi solo provare? <a href="#/registrati/prova">Crea un'azienda di prova</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
-    ${LANG === "it" ? `<p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>` : ""}
+    ${IOS_APP ? `<p class="hint" style="margin-top:14px">${LANG === "it" ? `Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>. ` : ""}Sei un dipendente? Chiedi un invito all'amministratore.</p>` : `<p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>.${LANG === "it" ? ` Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>.` : ""} Vuoi solo provare? <a href="#/registrati/prova">Crea un'azienda di prova</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
+    ${LANG === "it" ? `<p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>` : ""}`}
     <p class="hint">${legalLinks()}</p>
     <p class="hint">${LANG === "sv" ? `<a href="#" id="langIt">Italiano</a> · <b>Svenska</b>` : `<b>Italiano</b> · <a href="#" id="langSv">Svenska</a>`}</p>
     <p class="hint" id="installHint" hidden>Sul telefono Gatebill si installa come app: <span id="installHow"></span></p></div>`;
@@ -337,7 +341,7 @@ function viewSignup(msg) {
   if (LANG === "sv") return viewSignupSE(msg);
   const person = signupKind === "person", trial = signupKind === "test";
   main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${person ? "Registrati come privato" : trial ? "Prova Gatebill" : "Registra la tua azienda"}</h1>
-    <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!person && !trial ? "primary" : ""}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Azienda di prova</button></div>
+    ${IOS_APP ? "" : `<div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!person && !trial ? "primary" : ""}" data-kind="company" style="flex:1">Azienda o partita IVA</button><button class="${person ? "primary" : ""}" data-kind="person" style="flex:1">Privato</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Azienda di prova</button></div>`}
     <p class="hint">${trial ? "Un'azienda finta per provare la app: bastano un nome, la tua email e una password. Niente partita IVA, niente fatture vere." : person ? "Gratis per sempre. Nei negozi con Gatebill, al posto dello scontrino hai la fattura col tuo codice fiscale: arriva nell'app, non si perde e non sbiadisce. Vale per garanzie, resi e spese da detrarre." : "Due minuti. Da subito: i movimenti del conto con il loro documento, le fatture intestate all'azienda al momento del pagamento negli esercenti con Gatebill, la posta che si aggancia da sola."}</p>
     ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
     ${person ? `<div class="row" style="gap:10px"><div style="flex:1"><label>Nome</label><input id="c_first" autocomplete="given-name"></div><div style="flex:1"><label>Cognome</label><input id="c_last" autocomplete="family-name"></div></div>
@@ -956,7 +960,7 @@ async function viewSettings() {
     sb.from("matching_settings").select("*").eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   const admin = role === "admin";
-  main.innerHTML = `<h1>Impostazioni</h1><p class="hint" style="margin:-6px 0 12px">Versione della app: ${esc(BUILD)} · <a href="#/nuova-azienda">+ Aggiungi un'azienda</a>${LANG === "it" ? ` · <a href="#/nuova-azienda/privato">+ Profilo privato (tu o un familiare)</a>` : ""}</p>
+  main.innerHTML = `<h1>Impostazioni</h1><p class="hint" style="margin:-6px 0 12px">Versione della app: ${esc(BUILD)}${IOS_APP ? "" : ` · <a href="#/nuova-azienda">+ Aggiungi un'azienda</a>`}${LANG === "it" ? ` · <a href="#/nuova-azienda/privato">+ Profilo privato (tu o un familiare)</a>` : ""}</p>
     <div class="card"><h2 style="margin-top:0">Conti e carte</h2>
       ${(accounts ?? []).map((a) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(a.label)}</b><span class="hint">${a.source === "statement" ? "estratto" : a.source}${a.provider ? ` · ${esc(a.provider)}` : ""}</span></div>`).join("") || `<div class="hint">Nessun conto.</div>`}
       ${admin ? `<label>Nuovo conto o carta</label><div class="row"><input type="text" id="al" placeholder="es. Carta TBusiness"><select id="ap"><option value="generic">Banca / carta generica</option>${LANG === "it" ? `<option value="tbusiness">Telepass TBusiness</option>` : ""}<option value="revolut">Revolut Business</option></select><button id="aadd">Aggiungi</button></div>` : ""}</div>
@@ -1572,13 +1576,14 @@ async function route() {
   if (m) return viewUpload(m[1]);
   const claim = /^#\/t\/([0-9a-f]{32})$/.exec(h);
   const tapCode = /^#\/m\/([A-Za-z0-9]{4,10})$/.exec(h);
+  if (IOS_APP && (h.startsWith("#/esercente") || (h.startsWith("#/registrati") && !h.includes("privato")) || h.startsWith("#/nuova-azienda"))) { location.replace("#/mese"); return; }
   if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : h.includes("prova") ? "test" : "company"; return viewSignup(); }
   if (h.startsWith("#/esercente")) return viewMerchantSignup();
   if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
     if (h.startsWith("#/account")) return viewAccount();
-    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore, oppure <a href="#/nuova-azienda">crea un'azienda</a>.<br><a href="#/account">Il tuo account</a></div>`; return; }
+    if (!tenant && !h.startsWith("#/nuova-azienda")) { main.innerHTML = `<div class="empty">Il tuo account non è ancora collegato a nessuna azienda. Chiedi un invito all'amministratore${IOS_APP ? "" : `, oppure <a href="#/nuova-azienda">crea un'azienda</a>`}.<br><a href="#/account">Il tuo account</a></div>`; return; }
   }
   if (h.startsWith("#/nuova-azienda")) return viewNewCompany();
   if (h.startsWith("#/account")) return viewAccount();
@@ -1634,7 +1639,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612062205-0f1f52";
+const BUILD = "202612071021-f6d924";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
