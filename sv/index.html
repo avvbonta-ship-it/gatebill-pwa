@@ -833,7 +833,7 @@ async function viewExceptions() {
     else if (e.reason !== "merchant_unknown" && m?.invoice_channel === "portale") actions += portale;
     else if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
     const td29 = scadenzaTD29(t, m);
-    if (td29) actions += `<span class="hint">Fattura mai arrivata: ${td29.scaduta ? "il termine per comunicarlo all'Agenzia (TD29) è passato il" : "va comunicato all'Agenzia delle Entrate (TD29) entro il"} ${dmy(td29.entro)}.</span> `;
+    if (td29) actions += `<span class="hint">Fattura mai arrivata: ${td29.scaduta ? `il termine per comunicarlo all'Agenzia (TD29) è passato il ${dmy(td29.entro)}.` : td29.auto ? `Gatebill lo comunica da solo all'Agenzia delle Entrate (TD29) il ${dmy(td29.invio)}, se la fattura non arriva prima.` : `acquisto al dettaglio: la comunicazione all'Agenzia (TD29, entro il ${dmy(td29.entro)}) non parte da sola, la decide il commercialista.`}</span> `;
     actions += `<a class="btn" href="#/bozza/${t.id}">${td29 ? "Bozza TD29 e documento non fiscale" : "Bozza non fiscale"}</a> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
@@ -1337,12 +1337,15 @@ function aliquotaStimata(m, mcc) {
   if (m?.category && ALIQ10.has(m.category)) return 10;
   return ["5812", "5813", "5814", "5499", "7011", "7012", "7033", "4121", "4111", "4112", "4131"].includes(String(mcc ?? "")) ? 10 : 22;
 }
+// Commercio al minuto (art. 22): fattura dovuta solo se chiesta al momento dell'acquisto → niente TD29 automatica.
+const ART22 = new Set(["restaurant", "hotel", "fuel", "retail", "taxi", "parking", "toll", "rail", "air", "car_sharing"]);
 function scadenzaTD29(t, m) {
-  if (!m || inAutofattura(m) || !/^\d{11}$/.test(String(m.piva ?? "")) || Number(t.amount) >= 0) return null;
+  if (!m || inAutofattura(m) || !/^\d{11}$/.test(String(m.piva ?? "")) || Number(t.amount) >= 0 || tenant?.kind === "person") return null;
   const op = new Date(t.booking_date + "T00:00:00Z");
   if (Date.now() - op.getTime() < 60 * 864e5) return null;
   const entro = new Date(op.getTime() + (12 + 90) * 864e5).toISOString().slice(0, 10);
-  return { entro, scaduta: Date.now() > Date.parse(entro + "T23:59:59Z") };
+  const invio = new Date(op.getTime() + 90 * 864e5).toISOString().slice(0, 10);
+  return { entro, invio, auto: !ART22.has(m.category), scaduta: Date.now() > Date.parse(entro + "T23:59:59Z") };
 }
 const xe = (s, n = 200) => esc(String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n));
 function xmlTD29(t, m, ten, aliq) {
@@ -1395,7 +1398,8 @@ async function viewBozza(tid) {
       <tr><td>Fattura richiesta</td><td>${reqs.length ? reqs.map((r) => `${dmy(r.sent_at)} a ${esc(r.recipient)}`).join("<br>") : "non ancora"}</td></tr>
     </tbody></table>
     ${td29 ? `<h3>Comunicazione all'Agenzia delle Entrate (TD29)</h3>
-    <p>La fattura non è arrivata. Per non rispondere della mancata fattura del fornitore, il cliente la comunica all'Agenzia con il tipo documento TD29 entro il <b>${dmy(td29.entro)}</b>${td29.scaduta ? " (termine passato: sentire il commercialista)" : ""}. Niente IVA da versare. La bozza qui sotto ha importo e aliquota stimati: va controllata e inviata dal commercialista o dal vostro canale SdI.</p>
+    <p>La fattura non è arrivata. Per non rispondere della mancata fattura del fornitore, il cliente la comunica all'Agenzia con il tipo documento TD29 entro il <b>${dmy(td29.entro)}</b>${td29.scaduta ? " (termine passato: sentire il commercialista)" : ""}. Niente IVA da versare.</p>
+    <p>${td29.auto ? `<b>Gatebill la trasmette da sola il ${dmy(td29.invio)}</b> se nel frattempo la fattura non arriva (importo e aliquota come qui sotto).` : `Acquisto al dettaglio (bar, ristoranti, alberghi, carburanti, negozi, trasporti): la fattura era dovuta solo se chiesta al momento dell'acquisto, quindi la comunicazione non parte da sola. Decide il commercialista.`}</p>
     <p><button class="primary" id="td29">Scarica la bozza TD29 (XML)</button></p>` : ""}
     <p class="hint">Salvala in PDF con Stampa del browser.</p>
   </div>`;
@@ -1798,7 +1802,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071415-50e777";
+const BUILD = "202612071517-ed5ff6";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
