@@ -167,7 +167,7 @@ function ordinaPerOra(rows) {
 }
 const IN_CORSO = ["queued", "sent", "reminded_1", "reminded_2"];
 /** Fornitore estero con fattura nel portale (Anthropic, Meta, easyJet…): in Italia il documento è l'autofattura TD17/TD19. */
-const inAutofattura = (m) => !!m && m.invoice_channel === "portale" && !/^\d{11}$/.test(String(m.piva ?? ""));
+const inAutofattura = (m) => !!m && m.invoice_channel === "portale" && (m.country ? m.country !== "IT" : !/^\d{11}$/.test(String(m.piva ?? "")));
 /** L'autofattura del mese si fa entro il 15 del mese dopo: fino ad allora la spesa non è un problema. */
 function autofatturaEntro(d) { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth() + 1, 16); }
 const meseDi = (d) => new Date(d).toLocaleDateString(LOC, { month: "long", year: "numeric" });
@@ -182,7 +182,7 @@ function daGuardare(list) {
   });
 }
 async function contaDaGuardare() {
-  const { data } = await sb.from("exceptions").select("id, reason, opened_at, requests(status), transaction:transactions(booking_date, merchant:merchants(piva, invoice_channel), matches(status))")
+  const { data } = await sb.from("exceptions").select("id, reason, opened_at, requests(status), transaction:transactions(booking_date, merchant:merchants(piva, country, invoice_channel), matches(status))")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).limit(5000);
   const n = daGuardare(data).length;
   const el = document.getElementById("excN"); if (el) el.textContent = n || "";
@@ -810,7 +810,7 @@ async function viewFolder(id) {
 async function viewExceptions() {
   main.innerHTML = `<h1>Att titta på</h1><p class="lead">Bara det som GateBill inte kan lösa själv. Resten sköter den: begär fakturor, påminner, matchar.</p><div id="list"><div class="empty">Laddar…</div></div>`;
   let { data, error } = await sb.from("exceptions")
-    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, invoice_channel, portal_url), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
+    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, country, invoice_channel, portal_url), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
   if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const tutte = data;
@@ -1712,7 +1712,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071347-893a25";
+const BUILD = "202612071355-d4902f";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
