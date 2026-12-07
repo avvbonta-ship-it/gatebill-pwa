@@ -1345,7 +1345,7 @@ function scadenzaTD29(t, m) {
   if (Date.now() - op.getTime() < 60 * 864e5) return null;
   const entro = new Date(op.getTime() + (12 + 90) * 864e5).toISOString().slice(0, 10);
   const invio = new Date(op.getTime() + 90 * 864e5).toISOString().slice(0, 10);
-  return { entro, invio, auto: !ART22.has(m.category), scaduta: Date.now() > Date.parse(entro + "T23:59:59Z") };
+  return { entro, invio, auto: true, scaduta: Date.now() > Date.parse(entro + "T23:59:59Z") };
 }
 const xe = (s, n = 200) => esc(String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n));
 function xmlTD29(t, m, ten, aliq) {
@@ -1802,7 +1802,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071517-ed5ff6";
+const BUILD = "202612071542-f3af32";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
