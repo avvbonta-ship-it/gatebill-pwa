@@ -42,6 +42,7 @@ input[type=text],input[type=email],input[type=password],input[type=number],input
 textarea{width:100%;min-height:70px}
 label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px}
 button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;cursor:pointer;color:var(--ink)}
+a.btn{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;color:var(--ink);text-decoration:none}
 button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 button.good{background:var(--good);color:var(--on-ink);border-color:var(--good)}
 button.danger{color:var(--bad);border-color:var(--bad)}
@@ -165,16 +166,23 @@ function ordinaPerOra(rows) {
   (rows ?? []).sort((a, b) => String(b.booking_date).localeCompare(String(a.booking_date)) || String(b.ora ?? "").localeCompare(String(a.ora ?? "")));
 }
 const IN_CORSO = ["queued", "sent", "reminded_1", "reminded_2"];
+/** Fornitore estero con fattura nel portale (Anthropic, Meta, easyJet…): in Italia il documento è l'autofattura TD17/TD19. */
+const inAutofattura = (m) => !!m && m.invoice_channel === "portale" && !/^\d{11}$/.test(String(m.piva ?? ""));
+/** L'autofattura del mese si fa entro il 15 del mese dopo: fino ad allora la spesa non è un problema. */
+function autofatturaEntro(d) { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth() + 1, 16); }
+const meseDi = (d) => new Date(d).toLocaleDateString(LOC, { month: "long", year: "numeric" });
 function daGuardare(list) {
   const ieri = Date.now() - 864e5;
   return (list ?? []).filter((e) => {
     if ((e.transaction?.matches ?? []).some((x) => x.status === "proposed")) return true;
+    const m = e.transaction?.merchant;
+    if (e.reason === "document_missing" && inAutofattura(m) && Date.now() < autofatturaEntro(e.transaction.booking_date).getTime()) return false;
     if ((e.requests ?? []).some((r) => IN_CORSO.includes(r.status))) return false;
     return Date.parse(e.opened_at) < ieri;
   });
 }
 async function contaDaGuardare() {
-  const { data } = await sb.from("exceptions").select("id, opened_at, requests(status), transaction:transactions(matches(status))")
+  const { data } = await sb.from("exceptions").select("id, reason, opened_at, requests(status), transaction:transactions(booking_date, merchant:merchants(piva, invoice_channel), matches(status))")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).limit(5000);
   const n = daGuardare(data).length;
   const el = document.getElementById("excN"); if (el) el.textContent = n || "";
@@ -802,7 +810,7 @@ async function viewFolder(id) {
 async function viewExceptions() {
   main.innerHTML = `<h1>Att titta på</h1><p class="lead">Bara det som GateBill inte kan lösa själv. Resten sköter den: begär fakturor, påminner, matchar.</p><div id="list"><div class="empty">Laddar…</div></div>`;
   let { data, error } = await sb.from("exceptions")
-    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
+    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, invoice_channel, portal_url), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
   if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const tutte = data;
@@ -820,7 +828,10 @@ async function viewExceptions() {
     const cnd = cands.get(t.id);
     if (cnd) actions += `<button class="primary" data-a="candidato">È ${esc(cnd.nome)}</button> `;
     if (e.reason === "merchant_unknown" || !m) actions += cnd ? `<button data-a="identify">Nej, jag anger vem det är</button> ` : aiNo.has(t.id) ? `<button data-a="identify">Ange säljaren</button> <button data-a="foto">Fotografa lo scontrino</button> ` : `<span class="hint">Jag letar själv efter säljaren (namn och ort i offentliga register): när jag hittar den begär jag fakturan.</span> <button data-a="identify">Ange säljaren</button> `;
-    if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
+    const portale = m?.portal_url ? `<a class="btn" href="${esc(m.portal_url)}" target="_blank" rel="noopener">${inAutofattura(m) ? "Originalkvitto" : "Hämta fakturan"} från ${esc(m.canonical_name)}</a> ` : "";
+    if (e.reason !== "merchant_unknown" && inAutofattura(m)) actions += `<span class="hint">Utländsk leverantör: momsen redovisas med omvänd skattskyldighet för ${esc(meseDi(t.booking_date))}. Kvittot matchas automatiskt när det kommer.</span> ${portale}`;
+    else if (e.reason !== "merchant_unknown" && m?.invoice_channel === "portale") actions += portale;
+    else if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
       <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${dmy(t.booking_date)}</h3>
@@ -1701,7 +1712,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071327-3c3f71";
+const BUILD = "202612071347-893a25";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
