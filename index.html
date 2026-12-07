@@ -809,20 +809,23 @@ async function viewExceptions() {
   data = daGuardare(data);
   $("#excN").textContent = data.length || "";
   if (data.length === 0) { $("#list").innerHTML = `<div class="empty">Niente da guardare.${tutte.length ? ` GateBill sta seguendo ${tutte.length === 1 ? "una spesa" : tutte.length + " spese"} senza documento: richieste e solleciti partono da soli.` : " Tutte le spese hanno il loro documento."}</div>`; return; }
-  const aiNo = await aiNonTrovati(data.filter((e) => e.reason === "merchant_unknown" || !e.transaction.merchant).map((e) => e.transaction.id));
+  const ignoti = data.filter((e) => e.reason === "merchant_unknown" || !e.transaction.merchant).map((e) => e.transaction.id);
+  const [aiNo, cands] = await Promise.all([aiNonTrovati(ignoti), candidatiAI(ignoti)]);
   $("#list").innerHTML = data.map((e) => {
     const t = e.transaction; const m = t.merchant; const prop = (t.matches ?? []).find((x) => x.status === "proposed"); const req = e.requests ?? [];
     const cand = e.candidate ? `<div class="cand">Candidato: <a href="#/doc/${e.candidate.id}">fattura ${esc(e.candidate.number ?? "")}</a> di ${esc(e.candidate.supplier_name ?? "")} del ${dmy(e.candidate.doc_date)}, ${eur(e.candidate.gross_amount, t.currency)}${e.candidate.supplier_piva ? ` · P.IVA ${esc(e.candidate.supplier_piva)}` : ""}</div>` : "";
     const reqs = req.length ? `<div class="hint">Richieste: ${req.map((r) => `${r.target === "merchant" ? "esercente" : "dipendente"} (${esc(r.recipient)}) · ${r.status === "queued" ? "in coda" : r.status}`).join("; ")}</div>` : "";
     let actions = "";
     if (prop) actions += `<button class="good" data-a="confirm" data-m="${prop.id}">Conferma abbinamento</button> <button data-a="reject" data-m="${prop.id}">Rifiuta</button> `;
-    if (e.reason === "merchant_unknown" || !m) actions += aiNo.has(t.id) ? `<button data-a="identify">Indica l'esercente</button> <button data-a="foto">Fotografa lo scontrino</button> ` : `<span class="hint">Sto cercando io chi è (nome e città nelle anagrafiche pubbliche): appena lo trovo chiedo la fattura.</span> <button data-a="identify">Indica l'esercente</button> `;
+    const cnd = cands.get(t.id);
+    if (cnd) actions += `<button class="primary" data-a="candidato">È ${esc(cnd.nome)}</button> `;
+    if (e.reason === "merchant_unknown" || !m) actions += cnd ? `<button data-a="identify">No, indico io chi è</button> ` : aiNo.has(t.id) ? `<button data-a="identify">Indica l'esercente</button> <button data-a="foto">Fotografa lo scontrino</button> ` : `<span class="hint">Sto cercando io chi è (nome e città nelle anagrafiche pubbliche): appena lo trovo chiedo la fattura.</span> <button data-a="identify">Indica l'esercente</button> `;
     if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Chiedi fattura all'esercente</button> `;
     actions += `<button data-a="askEmployee">Chiedi al dipendente</button> <button data-a="receipt">Chiudi con scontrino</button> <button data-a="classify">Non è una spesa…</button> <button class="danger" data-a="waive">Rinuncia</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
       <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${dmy(t.booking_date)}</h3>
       <p class="why">${esc(t.raw_description)}${t.card_holder ? ` · carta di ${esc(t.card_holder)}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</p>
-      ${cand}${reqs}
+      ${cand}${reqs}${cnd ? `<div class="cand">L'AI pensa sia <b>${esc(cnd.nome)}</b>${cnd.note ? `: ${esc(cnd.note.slice(0, 220))}${cnd.note.length > 220 ? "…" : ""}` : ""}${(cnd.fonti || []).length ? ` · <a href="${esc(cnd.fonti[0])}" target="_blank" rel="noopener">fonte</a>` : ""}</div>` : ""}
       <div class="row" style="margin-top:8px">${actions}</div>
       <div class="panel"></div>
     </div>`;
@@ -872,6 +875,11 @@ async function viewExceptions() {
         return;
       }
       if (act === "foto") { fotoScontrino(tid, () => viewExceptions()); return; }
+      if (act === "candidato") {
+        const { error } = await sb.rpc("conferma_candidato", { p_tid: tid });
+        if (error) { toast(error.message); return; }
+        toast("Fatto: la sua fattura si aggancerà da sola appena arriva"); viewExceptions(); return;
+      }
       if (act === "receipt") {
         panel.innerHTML = `<label>Scontrino o ricevuta (foto o PDF)</label><input type="file" id="f" accept="image/*,application/pdf"><label>Nota</label><input type="text" id="n"><div class="row" style="margin-top:8px"><button class="primary" id="up">Carica e chiudi</button></div><p class="hint">${LANG === "sv" ? "Ett kvitto räcker som underlag; för avdrag för moms ska det visa säljarens namn och momsbeloppet." : "Con il solo scontrino l'IVA non è detraibile: la spesa si chiude come documentata senza fattura."}</p>`;
         $("#up", panel).onclick = async () => {
@@ -1428,10 +1436,22 @@ async function aiNonTrovati(ids) {
   await Promise.all([...new Set(ids)].map(async (id) => { try { const { data } = await sb.rpc("ricerca_ai_fallita", { p_tid: id }); if (data) out.add(id); } catch { /* resta in ricerca */ } }));
   return out;
 }
+/** Il candidato che l'AI ha trovato senza poterlo confermare da sola (es. un professionista pagato con bonifico). */
+async function candidatiAI(ids) {
+  const out = new Map();
+  await Promise.all([...new Set(ids)].map(async (id) => { try { const { data } = await sb.rpc("candidato_ai", { p_tid: id }); if (data && data[0]?.nome) out.set(id, data[0]); } catch { /* niente candidato */ } }));
+  return out;
+}
 /** Sulla ricevuta di un pagamento con carta: se e quando GateBill ha chiesto la fattura al negozio, e a chi. */
 async function bannerRichiesta(tid) {
   const { data: tx } = await sb.from("transactions").select("merchant_id, amount, kind").eq("id", tid).maybeSingle();
   if (tx && !tx.merchant_id && Number(tx.amount) < 0 && !tx.kind && $("#docFrame")) {
+    const cnd = (await candidatiAI([tid])).get(tid);
+    if (cnd) {
+      $("#docFrame").insertAdjacentHTML("beforebegin", `<div class="msg" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">L'AI pensa sia <b>${esc(cnd.nome)}</b>${cnd.note ? `: ${esc(cnd.note.slice(0, 160))}…` : ""}</span><button class="primary" id="cndOk">È ${esc(cnd.nome)}</button></div>`);
+      $("#cndOk").onclick = async () => { const { error } = await sb.rpc("conferma_candidato", { p_tid: tid }); if (error) { toast(error.message); return; } toast("Fatto: la sua fattura si aggancerà da sola appena arriva"); viewDoc(tid, "payment"); };
+      return;
+    }
     const fallita = (await aiNonTrovati([tid])).has(tid);
     $("#docFrame").insertAdjacentHTML("beforebegin", fallita
       ? `<div class="msg" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">Non sono riuscito a capire da solo chi è questo negozio. Se hai lo scontrino, fotografalo: leggo la partita IVA e chiedo subito la fattura.</span><button id="fotoPag">Fotografa lo scontrino</button></div>`
@@ -1681,7 +1701,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071110-710654";
+const BUILD = "202612071327-3c3f71";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
