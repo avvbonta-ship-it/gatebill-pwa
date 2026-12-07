@@ -121,6 +121,7 @@ const FN_POS = `${SUPABASE_URL}/functions/v1/gatebill-pos`;   // «Fattura al ta
 const FN_DOCS = `${SUPABASE_URL}/functions/v1/gatebill-docs`; // documenti: import e fattura leggibile
 const FN_BANCA = `${SUPABASE_URL}/functions/v1/gatebill-banca`; // collega la banca (open banking, Enable Banking)
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
+const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
 const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Integritet (IT)</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Villkor (IT)</a>`;
@@ -537,9 +538,10 @@ async function viewMonth() {
     const doc = d ? `<a href="#/doc/${d.id}" title="Öppna underlaget">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · att bekräfta" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Det banken vet om betalningen" class="sub">${t.tipo === "transfer" ? "Överföring" : t.tipo && t.tipo.startsWith("card_") ? "Kortbetalning" : "Transaktion"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· underlag saknas</span>`}`;
     const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${(t.status === "exception" || richiestaCarta(t)) && !/^matched/.test(t.status) ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
-    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
+    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato${Number(t.amount) < 0 && !t.kind ? ` · <a href="#" data-foto="${t.id}">fotografa lo scontrino</a>` : ""}</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
+  $("#table").addEventListener("click", (ev) => { const a = ev.target.closest("a[data-foto]"); if (!a) return; ev.preventDefault(); fotoScontrino(a.dataset.foto, () => viewMonth()); });
 
   $("#export").onclick = () => {
     const lines = [["datum", "transaktion", "säljare", "belopp", "valuta", "underlag", "leverantör", "underlagsdatum", "moms", "status"].join(";")];
@@ -814,7 +816,7 @@ async function viewExceptions() {
     const reqs = req.length ? `<div class="hint">Förfrågningar: ${req.map((r) => `${r.target === "merchant" ? "säljare" : "anställd"} (${esc(r.recipient)}) · ${r.status === "queued" ? "i kö" : r.status}`).join("; ")}</div>` : "";
     let actions = "";
     if (prop) actions += `<button class="good" data-a="confirm" data-m="${prop.id}">Bekräfta matchningen</button> <button data-a="reject" data-m="${prop.id}">Avvisa</button> `;
-    if (e.reason === "merchant_unknown" || !m) actions += `<button data-a="identify">Ange säljaren</button> `;
+    if (e.reason === "merchant_unknown" || !m) actions += `<button class="primary" data-a="foto">Fotografa lo scontrino</button> <button data-a="identify">Ange säljaren</button> `;
     if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
@@ -869,6 +871,7 @@ async function viewExceptions() {
         };
         return;
       }
+      if (act === "foto") { fotoScontrino(tid, () => viewExceptions()); return; }
       if (act === "receipt") {
         panel.innerHTML = `<label>Kvitto (foto eller PDF)</label><input type="file" id="f" accept="image/*,application/pdf"><label>Anteckning</label><input type="text" id="n"><div class="row" style="margin-top:8px"><button class="primary" id="up">Ladda upp och stäng</button></div><p class="hint">${LANG === "sv" ? "Ett kvitto räcker som underlag; för avdrag för moms ska det visa säljarens namn och momsbeloppet." : "Con il solo scontrino l'IVA non è detraibile: la spesa si chiude come documentata senza fattura."}</p>`;
         $("#up", panel).onclick = async () => {
@@ -1395,8 +1398,38 @@ ${row("Carta", a.card_last4 ? "•••• " + a.card_last4 + (a.card_holder ? 
 </article></body></html>`;
 }
 
+/**
+ * Esercente non riconosciuto: si fotografa lo scontrino, GateBill legge la partita IVA, trova
+ * l'impresa e la sua PEC, impara il nome che compare sul conto e manda subito la richiesta di fattura.
+ */
+function fotoScontrino(tid, fatto) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*,application/pdf"; inp.setAttribute("capture", "environment");
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    toast("Leggo lo scontrino…");
+    try {
+      const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const path = `${tenant.id}/${tid}/scontrino-${crypto.randomUUID()}.${ext}`;
+      const { error: ue } = await sb.storage.from("receipts").upload(path, f, { contentType: f.type || "image/jpeg" });
+      if (ue) throw new Error("Caricamento non riuscito: " + ue.message);
+      const r = await api("leggi", { transaction_id: tid, storage_path: path }, { fn: FN_SCONTRINO });
+      const e = r.esercente ?? {};
+      const dove = e.pec || e.email;
+      toast(`${e.nome} (P.IVA ${e.piva})${r.richiesta?.status === "sent" ? ": richiesta di fattura inviata" : dove ? ": richiesta di fattura in partenza" : ": manca un recapito, lo cerco"}`);
+      if (fatto) fatto(r);
+    } catch (err) { toast(err.message); }
+  };
+  inp.click();
+}
 /** Sulla ricevuta di un pagamento con carta: se e quando GateBill ha chiesto la fattura al negozio, e a chi. */
 async function bannerRichiesta(tid) {
+  const { data: tx } = await sb.from("transactions").select("merchant_id, amount, kind").eq("id", tid).maybeSingle();
+  if (tx && !tx.merchant_id && Number(tx.amount) < 0 && !tx.kind && $("#docFrame")) {
+    $("#docFrame").insertAdjacentHTML("beforebegin", `<div class="msg" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">Non so ancora chi è questo negozio. Fotografa lo scontrino: leggo la partita IVA e chiedo subito la fattura.</span><button class="primary" id="fotoPag">Fotografa lo scontrino</button></div>`);
+    $("#fotoPag").onclick = () => fotoScontrino(tid, () => viewDoc(tid, "payment"));
+    return;
+  }
   const { data } = await sb.from("card_authorizations").select("req:card_invoice_requests(status, sent_at, recipient, merchant_name)").eq("transaction_id", tid).limit(1).maybeSingle();
   const c = data?.req ? [].concat(data.req)[0] : null;
   if (!c) return;
@@ -1639,7 +1672,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071021-f6d924";
+const BUILD = "202612071038-c737fd";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
