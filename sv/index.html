@@ -784,7 +784,7 @@ async function viewFolder(id) {
     <div id="form"></div>
     ${(txs ?? []).length ? `<div class="scroller"><table><thead><tr><th>Datum</th><th>Transaktion</th><th>Säljare</th><th>Vem</th><th class="num">Belopp</th><th>Underlag</th><th></th></tr></thead><tbody>${txs.map((t) => {
       const d = (t.matches ?? [])[0]?.document;
-      const doc = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a>` : t.in_network ? `<span class="chip rete">I nätverket</span>` : `<a href="#/pag/${t.id}" class="sub">underlag saknas</a>`;
+      const doc = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a>` : t.in_network ? `<span class="chip rete">I nätverket</span>` : `<a href="#/pag/${t.id}" class="sub">underlag saknas</a> <a href="#/bozza/${t.id}" class="sub">· bozza</a>`;
       return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}</td><td>${esc(t.card_holder ?? "")}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td class="fcell" data-t="${t.id}" data-f="${id}"><button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Flytta</button></td></tr>`;
     }).join("")}</tbody></table></div>` : `<div class="empty">Inga utgifter här. ${f.person && f.date_from ? "De kommer av sig själva när betalningarna med kortet för " + esc(f.person) + " de dagarna kommer in." : "Flytta dem från Månad med ”Koppla”."}</div>`}
     ${Object.keys(byCat).length ? `<h2>Per kategori</h2><div class="card"><table style="min-width:0"><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
@@ -810,7 +810,7 @@ async function viewFolder(id) {
 async function viewExceptions() {
   main.innerHTML = `<h1>Att titta på</h1><p class="lead">Bara det som GateBill inte kan lösa själv. Resten sköter den: begär fakturor, påminner, matchar.</p><div id="list"><div class="empty">Laddar…</div></div>`;
   let { data, error } = await sb.from("exceptions")
-    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, country, invoice_channel, portal_url), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
+    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, mcc, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, country, invoice_channel, portal_url, category), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
   if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const tutte = data;
@@ -832,6 +832,9 @@ async function viewExceptions() {
     if (e.reason !== "merchant_unknown" && inAutofattura(m)) actions += `<span class="hint">Utländsk leverantör: momsen redovisas med omvänd skattskyldighet för ${esc(meseDi(t.booking_date))}. Kvittot matchas automatiskt när det kommer.</span> ${portale}`;
     else if (e.reason !== "merchant_unknown" && m?.invoice_channel === "portale") actions += portale;
     else if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
+    const td29 = scadenzaTD29(t, m);
+    if (td29) actions += `<span class="hint">Fattura mai arrivata: ${td29.scaduta ? "il termine per comunicarlo all'Agenzia (TD29) è passato il" : "va comunicato all'Agenzia delle Entrate (TD29) entro il"} ${dmy(td29.entro)}.</span> `;
+    actions += `<a class="btn" href="#/bozza/${t.id}">${td29 ? "Bozza TD29 e documento non fiscale" : "Bozza non fiscale"}</a> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
       <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${dmy(t.booking_date)}</h3>
@@ -1322,11 +1325,92 @@ async function viewTaps() {
 // riquadro: il dominio supabase.co non lo servirebbe come pagina.
 // La riga utan underlag apre la ricevuta di pagamento (`#/pag/<id>`): i dati della
 // banca e, in chiaro, se il documento fiscale c'è, manca o non è dovuto.
+
+// ------------------------------------------------------------------ bozza non fiscale (e TD29)
+// Per ogni spesa utan underlag: i dati della fattura che manca, in una pagina da salvare in PDF.
+// NON è una fattura (lo dice in testa): IVA stimata dalla categoria. Se dopo 60 giorni la fattura di un
+// fornitore italiano non è arrivata, la stessa pagina prepara la bozza XML della comunicazione TD29
+// (art. 6 c. 8 D.Lgs. 471/97 come riscritto dal D.Lgs. 87/2024: entro 90 giorni dal termine di emissione,
+// cioè 12 + 90 giorni dall'operazione). La invia il cliente o il commercialista: Gatebill non la trasmette.
+const ALIQ10 = new Set(["restaurant", "hotel", "taxi", "rail"]);
+function aliquotaStimata(m, mcc) {
+  if (m?.category && ALIQ10.has(m.category)) return 10;
+  return ["5812", "5813", "5814", "5499", "7011", "7012", "7033", "4121", "4111", "4112", "4131"].includes(String(mcc ?? "")) ? 10 : 22;
+}
+function scadenzaTD29(t, m) {
+  if (!m || inAutofattura(m) || !/^\d{11}$/.test(String(m.piva ?? "")) || Number(t.amount) >= 0) return null;
+  const op = new Date(t.booking_date + "T00:00:00Z");
+  if (Date.now() - op.getTime() < 60 * 864e5) return null;
+  const entro = new Date(op.getTime() + (12 + 90) * 864e5).toISOString().slice(0, 10);
+  return { entro, scaduta: Date.now() > Date.parse(entro + "T23:59:59Z") };
+}
+const xe = (s, n = 200) => esc(String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n));
+function xmlTD29(t, m, ten, aliq) {
+  const lordo = Math.abs(Number(t.amount)), imp = Math.round(lordo / (1 + aliq / 100) * 100) / 100, iva = Math.round((lordo - imp) * 100) / 100;
+  const oggi = new Date().toISOString().slice(0, 10), num = "TD29-" + oggi.slice(0, 4) + "-" + t.id.slice(0, 8).toUpperCase();
+  const sede = (o) => `<Sede><Indirizzo>${xe(o.address || "-", 60)}</Indirizzo><CAP>${xe(String(o.cap || "00000").replace(/\D/g, "").padStart(5, "0"), 5)}</CAP><Comune>${xe(o.city || "-", 60)}</Comune>${o.province ? `<Provincia>${xe(o.province, 2)}</Provincia>` : ""}<Nazione>IT</Nazione></Sede>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<!-- BOZZA preparata da Gatebill: verificare importi e aliquota prima dell'invio a SdI. Gatebill non la trasmette. -->
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>${xe(ten.piva || ten.cf, 28)}</IdCodice></IdTrasmittente><ProgressivoInvio>${t.id.slice(0, 5).toUpperCase()}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>${xe(ten.sdi_code || "0000000", 7)}</CodiceDestinatario></DatiTrasmissione>
+    <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>${xe(m.piva, 28)}</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>${xe(m.canonical_name, 80)}</Denominazione></Anagrafica><RegimeFiscale>RF01</RegimeFiscale></DatiAnagrafici>${sede(m)}</CedentePrestatore>
+    <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>${xe(ten.piva, 28)}</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>${xe(ten.name, 80)}</Denominazione></Anagrafica></DatiAnagrafici>${sede(ten)}</CessionarioCommittente>
+    <SoggettoEmittente>CC</SoggettoEmittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD29</TipoDocumento><Divisa>EUR</Divisa><Data>${oggi}</Data><Numero>${num}</Numero><ImportoTotaleDocumento>${lordo.toFixed(2)}</ImportoTotaleDocumento><Causale>${xe(`Comunicazione di omessa fatturazione (art. 6 c. 8 D.Lgs. 471/97): acquisto del ${t.booking_date} pagato con carta, ${t.raw_description}`, 200)}</Causale></DatiGeneraliDocumento></DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>${xe(t.raw_description, 1000)}</Descrizione><Quantita>1.00</Quantita><PrezzoUnitario>${imp.toFixed(2)}</PrezzoUnitario><PrezzoTotale>${imp.toFixed(2)}</PrezzoTotale><AliquotaIVA>${aliq.toFixed(2)}</AliquotaIVA></DettaglioLinee>
+      <DatiRiepilogo><AliquotaIVA>${aliq.toFixed(2)}</AliquotaIVA><ImponibileImporto>${imp.toFixed(2)}</ImponibileImporto><Imposta>${iva.toFixed(2)}</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+    </DatiBeniServizi>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>
+`;
+}
+async function viewBozza(tid) {
+  main.innerHTML = `<div class="empty">Laddar…</div>`;
+  const [{ data: t }, { data: ten }] = await Promise.all([
+    sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, mcc, card_holder, merchant:merchants(canonical_name, piva, cf, address, cap, city, province, pec, email, country, category, invoice_channel), exc:exceptions(status, requests(target, recipient, status, sent_at))").eq("id", tid).maybeSingle(),
+    sb.from("tenants").select("name, kind, piva, cf, address, cap, city, province, sdi_code, pec").eq("id", tenant.id).maybeSingle(),
+  ]);
+  if (!t || !ten) { main.innerHTML = `<div class="msg err">Spesa non trovata.</div>`; return; }
+  const m = t.merchant, aliq = aliquotaStimata(m, t.mcc), lordo = Math.abs(Number(t.amount));
+  const imp = Math.round(lordo / (1 + aliq / 100) * 100) / 100, iva = Math.round((lordo - imp) * 100) / 100;
+  const reqs = (t.exc ?? []).flatMap((e) => e.requests ?? []).filter((r) => r.target === "merchant" && r.sent_at);
+  const td29 = scadenzaTD29(t, m);
+  const ind = (o) => [o?.address, [o?.cap, o?.city].filter(Boolean).join(" "), o?.province ? `(${o.province})` : ""].filter(Boolean).join(", ");
+  main.innerHTML = `<p><a href="javascript:history.back()">← Indietro</a></p>
+  <div class="card" style="max-width:720px">
+    <p style="margin:0 0 12px;padding:8px 10px;border:2px solid var(--bad);border-radius:8px;font-weight:bold">BOZZA — DOCUMENTO NON FISCALE. Non è una fattura e non sostituisce la fattura del fornitore${inAutofattura(m) ? " né l'autofattura" : ""}.</p>
+    <h1 style="margin-top:0">Spesa del ${dmy(t.booking_date)}, ${eur(lordo, t.currency)}</h1>
+    <h3>Fornitore</h3><p>${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}${m?.piva ? `<br>P.IVA ${esc(m.piva)}` : ""}${m && ind(m) ? `<br>${esc(ind(m))}` : ""}${m?.pec ? `<br>PEC ${esc(m.pec)}` : ""}</p>
+    <h3>Cliente</h3><p>${esc(ten.name)}${ten.piva ? `<br>P.IVA ${esc(ten.piva)}` : ""}${ten.cf && ten.cf !== ten.piva ? `<br>C.F. ${esc(ten.cf)}` : ""}${ind(ten) ? `<br>${esc(ind(ten))}` : ""}<br>Codice destinatario SDI ${esc(ten.sdi_code || "0000000")}</p>
+    <h3>Operazione</h3>
+    <table><tbody>
+      <tr><td>Data</td><td>${dmy(t.booking_date)}</td></tr>
+      <tr><td>Descrizione sul conto</td><td>${esc(t.raw_description)}${t.card_holder ? ` · kort: ${esc(t.card_holder)}` : ""}</td></tr>
+      <tr><td>Totale pagato</td><td>${eur(lordo, t.currency)}</td></tr>
+      ${inAutofattura(m) ? `<tr><td>IVA</td><td>fornitore estero: IVA assolta con l'autofattura del mese</td></tr>` : `<tr><td>Imponibile (stimato)</td><td>${eur(imp, t.currency)}</td></tr><tr><td>IVA ${aliq}% (stimata)</td><td>${eur(iva, t.currency)}</td></tr>`}
+      <tr><td>Fattura richiesta</td><td>${reqs.length ? reqs.map((r) => `${dmy(r.sent_at)} a ${esc(r.recipient)}`).join("<br>") : "non ancora"}</td></tr>
+    </tbody></table>
+    ${td29 ? `<h3>Comunicazione all'Agenzia delle Entrate (TD29)</h3>
+    <p>La fattura non è arrivata. Per non rispondere della mancata fattura del fornitore, il cliente la comunica all'Agenzia con il tipo documento TD29 entro il <b>${dmy(td29.entro)}</b>${td29.scaduta ? " (termine passato: sentire il commercialista)" : ""}. Niente IVA da versare. La bozza qui sotto ha importo e aliquota stimati: va controllata e inviata dal commercialista o dal vostro canale SdI.</p>
+    <p><button class="primary" id="td29">Scarica la bozza TD29 (XML)</button></p>` : ""}
+    <p class="hint">Salvala in PDF con Stampa del browser.</p>
+  </div>`;
+  const b = $("#td29");
+  if (b) b.onclick = () => {
+    const blob = new Blob([xmlTD29(t, m, ten, aliq)], { type: "application/xml" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `TD29_bozza_${t.booking_date}_${(m.canonical_name || "fornitore").replace(/\W+/g, "_").slice(0, 30)}.xml`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
 // ------------------------------------------------------------------ pagamenti con carta in attesa di fattura
 // L'avviso della banca (oggi Revolut) arriva subito, il movimento contabilizzato e la fattura dopo. Nel frattempo
 // il pagamento si vede qui, con lo stato della richiesta al negozio, e si apre un riepilogo da salvare in PDF.
 // Il riepilogo NON è una fattura: niente numero, niente IVA scorporata, e lo dice in testa.
-const PENDING_ON = false; // il riepilogo in attesa di fattura si accende con l'ok dell'avvocato
+const PENDING_ON = true;  // riepilogo non fiscale acceso (ok di Alessandro, 7/12/2026)
 const REQ_STATE = {
   queued: ["wait", "Förfrågan skickas"], sent: ["wait", "Fattura richiesta"], no_contact: ["bad", "Richiesta non inviata"],
   failed: ["bad", "Invio non riuscito"], issued: ["ok", "Fattura emessa"], already_issued: ["ok", "Fattura già emessa"], declined: ["bad", "Il negozio non la emette"],
@@ -1680,6 +1764,8 @@ async function route() {
   if (att) return viewPending(att[1]);
   const pag = /^#\/pag\/([0-9a-f-]{36})$/.exec(h);
   if (pag) return viewDoc(pag[1], "payment");
+  const boz = /^#\/bozza\/([0-9a-f-]{36})$/.exec(h);
+  if (boz) return viewBozza(boz[1]);
   if (h.startsWith("#/eccezioni")) return viewExceptions();
   if (h.startsWith("#/cartelle")) return viewFolders();
   const cart = /^#\/cartella\/([0-9a-f-]{36})$/.exec(h);
@@ -1712,7 +1798,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071409-d4902f";
+const BUILD = "202612071415-50e777";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
