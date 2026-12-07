@@ -538,10 +538,9 @@ async function viewMonth() {
     const doc = d ? `<a href="#/doc/${d.id}" title="Öppna underlaget">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · att bekräfta" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Det banken vet om betalningen" class="sub">${t.tipo === "transfer" ? "Överföring" : t.tipo && t.tipo.startsWith("card_") ? "Kortbetalning" : "Transaktion"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· underlag saknas</span>`}`;
     const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${(t.status === "exception" || richiestaCarta(t)) && !/^matched/.test(t.status) ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
-    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">non identificato${Number(t.amount) < 0 && !t.kind ? ` · <a href="#" data-foto="${t.id}">fotografa lo scontrino</a>` : ""}</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
+    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd${Number(t.amount) < 0 && !t.kind ? " · letar efter den" : ""}</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
-  $("#table").addEventListener("click", (ev) => { const a = ev.target.closest("a[data-foto]"); if (!a) return; ev.preventDefault(); fotoScontrino(a.dataset.foto, () => viewMonth()); });
 
   $("#export").onclick = () => {
     const lines = [["datum", "transaktion", "säljare", "belopp", "valuta", "underlag", "leverantör", "underlagsdatum", "moms", "status"].join(";")];
@@ -810,13 +809,14 @@ async function viewExceptions() {
   data = daGuardare(data);
   $("#excN").textContent = data.length || "";
   if (data.length === 0) { $("#list").innerHTML = `<div class="empty">Inget att titta på.${tutte.length ? ` GateBill följer ${tutte.length === 1 ? "en utgift" : tutte.length + " utgifter"} utan underlag: förfrågningar och påminnelser går ut av sig själva.` : " Alla utgifter har sitt underlag."}</div>`; return; }
+  const aiNo = await aiNonTrovati(data.filter((e) => e.reason === "merchant_unknown" || !e.transaction.merchant).map((e) => e.transaction.id));
   $("#list").innerHTML = data.map((e) => {
     const t = e.transaction; const m = t.merchant; const prop = (t.matches ?? []).find((x) => x.status === "proposed"); const req = e.requests ?? [];
     const cand = e.candidate ? `<div class="cand">Förslag: <a href="#/doc/${e.candidate.id}">faktura ${esc(e.candidate.number ?? "")}</a> från ${esc(e.candidate.supplier_name ?? "")}, ${dmy(e.candidate.doc_date)}, ${eur(e.candidate.gross_amount, t.currency)}${e.candidate.supplier_piva ? ` · org.nr ${esc(e.candidate.supplier_piva)}` : ""}</div>` : "";
     const reqs = req.length ? `<div class="hint">Förfrågningar: ${req.map((r) => `${r.target === "merchant" ? "säljare" : "anställd"} (${esc(r.recipient)}) · ${r.status === "queued" ? "i kö" : r.status}`).join("; ")}</div>` : "";
     let actions = "";
     if (prop) actions += `<button class="good" data-a="confirm" data-m="${prop.id}">Bekräfta matchningen</button> <button data-a="reject" data-m="${prop.id}">Avvisa</button> `;
-    if (e.reason === "merchant_unknown" || !m) actions += `<button class="primary" data-a="foto">Fotografa lo scontrino</button> <button data-a="identify">Ange säljaren</button> `;
+    if (e.reason === "merchant_unknown" || !m) actions += aiNo.has(t.id) ? `<button data-a="identify">Ange säljaren</button> <button data-a="foto">Fotografa lo scontrino</button> ` : `<span class="hint">Jag letar själv efter säljaren (namn och ort i offentliga register): när jag hittar den begär jag fakturan.</span> <button data-a="identify">Ange säljaren</button> `;
     if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
@@ -1422,12 +1422,21 @@ function fotoScontrino(tid, fatto) {
   };
   inp.click();
 }
+/** Movimenti per cui l'AI di Gatebill ha già cercato l'esercente senza trovarlo: solo lì si propone la foto. */
+async function aiNonTrovati(ids) {
+  const out = new Set();
+  await Promise.all([...new Set(ids)].map(async (id) => { try { const { data } = await sb.rpc("ricerca_ai_fallita", { p_tid: id }); if (data) out.add(id); } catch { /* resta in ricerca */ } }));
+  return out;
+}
 /** Sulla ricevuta di un pagamento con carta: se e quando GateBill ha chiesto la fattura al negozio, e a chi. */
 async function bannerRichiesta(tid) {
   const { data: tx } = await sb.from("transactions").select("merchant_id, amount, kind").eq("id", tid).maybeSingle();
   if (tx && !tx.merchant_id && Number(tx.amount) < 0 && !tx.kind && $("#docFrame")) {
-    $("#docFrame").insertAdjacentHTML("beforebegin", `<div class="msg" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">Non so ancora chi è questo negozio. Fotografa lo scontrino: leggo la partita IVA e chiedo subito la fattura.</span><button class="primary" id="fotoPag">Fotografa lo scontrino</button></div>`);
-    $("#fotoPag").onclick = () => fotoScontrino(tid, () => viewDoc(tid, "payment"));
+    const fallita = (await aiNonTrovati([tid])).has(tid);
+    $("#docFrame").insertAdjacentHTML("beforebegin", fallita
+      ? `<div class="msg" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">Jag kunde inte själv ta reda på vilken butik det är. Har du kvittot, fotografera det: jag läser organisationsnumret och begär fakturan direkt.</span><button id="fotoPag">Fotografa lo scontrino</button></div>`
+      : `<div class="msg" style="margin:8px 0">Jag letar efter vilken butik det är (namn och ort i offentliga register). När jag hittar den begär jag fakturan, du behöver inte göra något.</div>`);
+    if (fallita) $("#fotoPag").onclick = () => fotoScontrino(tid, () => viewDoc(tid, "payment"));
     return;
   }
   const { data } = await sb.from("card_authorizations").select("req:card_invoice_requests(status, sent_at, recipient, merchant_name)").eq("transaction_id", tid).limit(1).maybeSingle();
@@ -1672,7 +1681,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071038-c737fd";
+const BUILD = "202612071110-710654";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
