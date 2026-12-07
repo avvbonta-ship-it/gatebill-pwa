@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["5RH49YD92S.it.gatebill.app"],
+        "components": [
+          { "/": "/adesivo.html", "comment": "adesivo Gatebill (NFC e QR)" },
+          { "/": "/", "comment": "app (i codici negozio sono nel frammento #/m/…)" }
+        ]
+      }
+    ]
+  }
+}
