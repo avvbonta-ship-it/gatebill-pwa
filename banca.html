@@ -2,8 +2,8 @@
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Banca · Gatebill</title></head>
 <body style="font:15px -apple-system,Segoe UI,Roboto,sans-serif;text-align:center;margin-top:60px;color:#5d6572">Torno a Gatebill…
 <script>
-// Indirizzo di ritorno registrato in Enable Banking: porta codice e stato alla app, che apre subito la sessione.
+// Indirizzo di ritorno di Enable Banking (code, state) e di Salt Edge (state, connection_id): li porta alla app, che apre subito la sessione.
 var q = new URLSearchParams(location.search), p = new URLSearchParams();
-["code", "state", "error", "error_description"].forEach(function (k) { if (q.get(k)) p.set(k, q.get(k)); });
+["code", "state", "connection_id", "error", "error_class", "error_description"].forEach(function (k) { if (q.get(k)) p.set(k, q.get(k)); });
 location.replace("./#/banca?" + p.toString());
 </script></body></html>

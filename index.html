@@ -1020,7 +1020,7 @@ async function viewSettings() {
 // ------------------------------------------------------------------ collega la banca (open banking)
 // Il cliente sceglie la banca, approva la sola lettura sulla pagina della banca e torna qui (banca.html → #/banca).
 // Gatebill legge i movimenti qualche volta al giorno e, per i pagamenti con carta fuori rete, chiede subito la fattura.
-const BANK_TRUST = `<div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Cosa vede Gatebill:</b> i movimenti del conto e delle carte collegate (data, importo, descrizione, beneficiario) e il saldo.<br><b>Cosa non può fare:</b> pagare, spostare soldi, vedere le tue credenziali. Il permesso che approvi sulla pagina della tua banca è di sola lettura, tramite Enable Banking, istituto autorizzato (FIN-FSA).<br><b>Come si revoca:</b> da qui con «Scollega», oppure dalla tua banca, in qualsiasi momento. Il permesso scade comunque dopo 180 giorni.</div>`;
+const BANK_TRUST = `<div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Cosa vede Gatebill:</b> i movimenti del conto e delle carte collegate (data, importo, descrizione, beneficiario) e il saldo.<br><b>Cosa non può fare:</b> pagare, spostare soldi, vedere le tue credenziali. Il permesso che approvi sulla pagina della tua banca è di sola lettura, tramite un istituto autorizzato PSD2 (Enable Banking o Salt Edge).<br><b>Come si revoca:</b> da qui con «Scollega», oppure dalla tua banca, in qualsiasi momento. Il permesso scade comunque dopo 180 giorni.</div>`;
 async function bankCard() {
   const box = $("#bkCard"); if (!box) return;
   const head = `<h2 style="margin-top:0">Collega la banca</h2>`;
@@ -1043,15 +1043,17 @@ async function bankCard() {
     <p class="hint">Le carte di credito con un conto carta separato (per esempio di UniCredit o Crédit Agricole) non sempre sono leggibili dalla banca: per quelle resta il caricamento dell'estratto.</p>${tenant.kind === "person" ? `<p class="hint"><b>Per te è gratis</b>, e lo scollegi quando vuoi.</p>` : ""}`;
   box.querySelectorAll("[data-bkoff]").forEach((b) => b.onclick = async () => { if (!confirm("Scollego la banca? Gatebill smette di leggere i movimenti.")) return; const r = await api("disconnect", { tenant_id: tenant.id, id: b.dataset.bkoff }, { fn: FN_BANCA, quiet: true }); toast(r.error ?? "Banca scollegata"); bankCard(); });
   box.querySelectorAll("[data-bksync]").forEach((b) => b.onclick = async () => { b.disabled = true; b.textContent = "Leggo…"; const r = await api("sync", { tenant_id: tenant.id, id: b.dataset.bksync }, { fn: FN_BANCA, quiet: true }); const x = (r.results ?? [])[0]; toast(r.error ?? x?.error ?? `${x?.imported ?? 0} movimenti nuovi`); bankCard(); });
+  let viaSE = false;   // Salt Edge: la banca si sceglie nella sua pagina
   $("#bkGo").onclick = async () => {
-    const bank = $("#bkBank").value; if (!bank) return toast("Scegli la banca");
+    const bank = $("#bkBank").value; if (!bank && !viaSE) return toast("Scegli la banca");
     $("#bkGo").disabled = true;
     const r = await api("start", { tenant_id: tenant.id, bank, country: "IT", psu_type: $("#bkType").value }, { fn: FN_BANCA, quiet: true });
     if (r.error || !r.url) { toast(r.error ?? "La banca non risponde"); $("#bkGo").disabled = false; return; }
     location.href = r.url;
   };
-  const bl = await api("banks", { country: "IT" }, { fn: FN_BANCA, method: "GET", quiet: true });
+  const bl = await api("banks", { country: "IT", tenant_id: tenant.id }, { fn: FN_BANCA, method: "GET", quiet: true });
   const sel = $("#bkBank"); if (!sel) return;
+  if (bl.provider === "saltedge") { viaSE = true; sel.hidden = true; $("#bkGo").textContent = "Scegli la banca e collega"; return; }
   sel.innerHTML = `<option value="">Scegli la banca…</option>` + (bl.banks ?? []).map((x) => `<option>${esc(x.name)}</option>`).join("");
 }
 
@@ -1060,8 +1062,8 @@ async function viewBankReturn() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
   history.replaceState(null, "", location.pathname + "#/banca");
   main.innerHTML = `<div class="card login"><h1>Banca</h1><p class="lead">Collego la banca e leggo i movimenti…</p></div>`;
-  if (q.get("error") || !q.get("code")) { main.innerHTML = `<div class="card login"><h1>Banca</h1><div class="msg err">La banca non ha confermato il collegamento${q.get("error") ? ": " + esc(q.get("error_description") || q.get("error")) : ""}.</div><p><a href="#/impostazioni">Torna alle impostazioni</a></p></div>`; return; }
-  const r = await api("callback", { state: q.get("state"), code: q.get("code") }, { fn: FN_BANCA, quiet: true });
+  if (q.get("error") || q.get("error_class") || !(q.get("code") || q.get("connection_id"))) { main.innerHTML = `<div class="card login"><h1>Banca</h1><div class="msg err">La banca non ha confermato il collegamento${q.get("error") || q.get("error_class") ? ": " + esc(q.get("error_description") || q.get("error") || q.get("error_class")) : ""}.</div><p><a href="#/impostazioni">Torna alle impostazioni</a></p></div>`; return; }
+  const r = await api("callback", q.get("connection_id") ? { state: q.get("state"), connection_id: q.get("connection_id") } : { state: q.get("state"), code: q.get("code") }, { fn: FN_BANCA, quiet: true });
   main.innerHTML = r.error
     ? `<div class="card login"><h1>Banca</h1><div class="msg err">${esc(r.error)}</div><p><a href="#/impostazioni">Torna alle impostazioni e riprova</a></p></div>`
     : `<div class="card login"><h1>${esc(r.bank ?? "Banca")} collegata</h1><div class="msg ok">${r.accounts ?? 0} ${r.accounts === 1 ? "conto collegato" : "conti collegati"}${r.sync ? `, ${r.sync.imported} movimenti letti` : ""}. Da adesso Gatebill legge i movimenti da sola qualche volta al giorno; per i pagamenti con carta nei negozi fuori rete chiede subito la fattura.</div><p><a href="${tenant?.kind === "person" ? "#/spese" : "#/mese"}"><button class="primary">${tenant?.kind === "person" ? "Vedi le spese" : "Vai al mese"}</button></a></p></div>`;
@@ -1802,7 +1804,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612071542-f3af32";
+const BUILD = "202612080725-9876a8";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
