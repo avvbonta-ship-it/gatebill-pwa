@@ -405,7 +405,7 @@ function viewSignupSE(msg) {
   const trial = signupKind === "test";
   main.innerHTML = `<div class="card login" style="max-width:520px"><h1>${trial ? "Prova Gatebill" : "Registrera ditt företag"}</h1>
     <div class="row" style="gap:8px;margin:4px 0 10px;flex-wrap:wrap"><button class="${!trial ? "primary" : ""}" data-kind="company" style="flex:1">Företag</button><button class="${trial ? "primary" : ""}" data-kind="test" style="flex:1">Testföretag</button></div>
-    <p class="hint">${trial ? "Ett påhittat företag för att prova appen: bara ett namn, din e-post och ett lösenord. Inget organisationsnummer, inga riktiga fakturor." : "Två minuter. Direkt: kortbetalningarna med sitt underlag, projekt och resor som fyller sig själva, och en SIE-fil till Fortnox varje månad."}</p>
+    <p class="hint">${trial ? "Ett påhittat företag för att prova appen: bara ett namn, din e-post och ett lösenord. Inget organisationsnummer, inga riktiga fakturor." : "Två minuter. Direkt: kortbetalningarna med sitt underlag, projekt och resor som fyller sig själva, och en SIE-fil till bokföringsprogrammet varje månad."}</p>
     ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}
     <label>${trial ? "Testföretagets namn" : "Företagsnamn"}</label><input id="c_name" placeholder="${trial ? "T.ex. Lindqvist Test" : "T.ex. Lindqvist Bygg AB"}">
     ${trial ? "" : `<label>Organisationsnummer</label><input id="c_org" inputmode="numeric" placeholder="556036-0793">
@@ -506,7 +506,7 @@ async function viewMonth() {
   const ym = session_.get("gb.mese") || AUTO_YM || thisMonth();
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
-    <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Exportera CSV</button>${SE() ? `<button id="sie">Exportera SIE (Fortnox)</button>` : ""}<button id="run">Uppdatera matchningar</button></div>
+    <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Exportera CSV</button>${SE() ? `<button id="sie">Exportera SIE</button>` : ""}<button id="run">Uppdatera matchningar</button></div>
     <div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
   if (!SE() && PENDING_ON) loadPending(from, to);
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
@@ -558,10 +558,10 @@ async function viewMonth() {
   if ($("#sie")) $("#sie").onclick = () => { const r = sieExport(rows, ym, folders); toast(`SIE-fil: ${r.vouchers} verifikationer${r.missing ? `, ${r.missing} utan underlag` : ""}`); };
 }
 
-// ------------------------------------------------------------------ SIE 4 för Fortnox (Sverige)
+// ------------------------------------------------------------------ SIE 4 (Sverige)
 // En verifikation per utgift: kostnadskonto enligt BAS (efter kategori), ingående moms 2641 och
 // motkonto för kortet (2890 som standard, settings.bas_credit). Projekt och resor följer med som
-// objekt i dimension 6 (Projekt i Fortnox). Filen är i PC8 (CP437), som SIE kräver.
+// objekt i dimension 6 (Projekt). Filen är i PC8 (CP437), som SIE kräver.
 const BAS = {
   fuel: ["5611", "Drivmedel för personbilar"], parking: ["5619", "Övriga personbilskostnader"], toll: ["5619", "Övriga personbilskostnader"],
   restaurant: ["6071", "Representation, avdragsgill"], hotel: ["5831", "Kost och logi i Sverige"], rail: ["5810", "Biljetter"], air: ["5810", "Biljetter"],
@@ -1804,7 +1804,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612080725-9876a8";
+const BUILD = "202612081114-39bab0";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
