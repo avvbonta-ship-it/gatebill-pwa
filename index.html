@@ -107,6 +107,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/metriche" data-co>Metriche</a>
     <a href="#/impostazioni">Impostazioni</a>
     <a href="#/operazioni" id="navOps" hidden>Esercenti</a>
+    <a href="#/posta" id="navPosta" hidden>Posta</a>
   </nav>
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
@@ -498,6 +499,37 @@ async function viewOps() {
     const x = await api("ops/activate", { merchant_id: b.dataset.id, status: b.dataset.act }, { fn: FN_ACCOUNT, quiet: true });
     if (x.error) { toast(x.error); b.disabled = false; return; }
     toast(`${x.updated.name}: ${st[x.updated.status]}`); viewOps();
+  });
+}
+
+// ------------------------------------------------------------------ operazioni Gatebill: la casella info@gatebill.it
+// Le risposte degli esercenti di tutti i clienti. La app le legge da sola ogni 5 minuti (gatebill-posta-in):
+// qui restano quelle che una persona deve guardare (portale, rifiuto, risposta da leggere, email di nessuno).
+const POSTA_KIND = { invoice: "Fattura allegata", sdi_notice: "Arriva via SdI", portal: "Da scaricare dal portale", declined: "Non la emette", auto_reply: "Risposta automatica", pec_receipt: "Ricevuta PEC", bounce: "Non consegnata", reply: "Risposta da leggere" };
+async function viewPosta() {
+  const all = location.hash.includes("tutte");
+  main.innerHTML = `<h1>Posta di Gatebill</h1><p class="lead">Le risposte degli esercenti arrivate a info@gatebill.it. Fatture e annunci SdI si sistemano da soli; qui ${all ? "c'è tutto" : "restano quelle da guardare"}.</p>
+    <div class="row" style="margin-bottom:12px"><a href="${all ? "#/posta" : "#/posta/tutte"}"><button>${all ? "Solo da guardare" : "Mostra tutte"}</button></a></div><div id="postaBox"><div class="empty">Caricamento…</div></div>`;
+  const r = await api("ops/posta", all ? { tutte: "1" } : {}, { fn: FN_ACCOUNT, method: "GET", quiet: true });
+  if (r.error) { $("#postaBox").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  const st = (r.state ?? []).map((s) => `${esc(s.folder)}: ${s.last_run_at ? "letta " + new Date(s.last_run_at).toLocaleString("it-IT") : "mai letta"}${s.last_error ? ` · <b>errore</b> ${esc(s.last_error)}` : ""}`).join(" · ");
+  const rows = (r.messages ?? []).map((m) => {
+    const req = m.request ? `${esc(m.request.recipient)} · ${esc(m.request.status)}` : m.card ? `${esc(m.card.merchant_name ?? m.card.recipient ?? "")} · ${esc(m.card.status)}` : "";
+    const who = m.tenant?.name ? `${esc(m.tenant.name)}${req ? `<br><span class="sub">${req}</span>` : m.matched_by === "sender_tenant" ? `<br><span class="sub">richiesta da individuare</span>` : ""}` : `<span class="sub">di nessun cliente</span>`;
+    const att = (m.attachments ?? []).map((a) => esc(a.filename)).join(", ");
+    return `<tr><td class="date">${dmy(m.received_at)}</td><td>${esc(m.from_name || m.from_address || "")}<br><span class="sub">${esc(m.from_address ?? "")}${m.pec ? " · PEC" : ""}</span></td>
+      <td><b>${esc(m.subject ?? "")}</b><br><span class="sub">${esc(m.snippet ?? "")}${att ? `<br>📎 ${att}` : ""}${m.detail ? `<br>${esc(m.detail)}` : ""}</span></td>
+      <td>${who}</td><td><span class="chip ${m.needs_review && !m.reviewed_at ? "exception" : "matched_auto"}">${esc(POSTA_KIND[m.kind] ?? m.kind)}</span></td>
+      <td>${m.needs_review && !m.reviewed_at ? `<button data-vista="${m.id}">Vista</button>` : m.reviewed_by ? `<span class="sub">vista da ${esc(m.reviewed_by)}</span>` : ""}</td></tr>`;
+  }).join("");
+  $("#postaBox").innerHTML = `${st ? `<p class="hint">${st}</p>` : `<p class="hint">La casella non è ancora stata letta.</p>`}` + (rows
+    ? `<div class="scroller"><table><thead><tr><th>Data</th><th>Da</th><th>Email</th><th>Cliente e richiesta</th><th>Che cosa dice</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${all ? "Nessuna email letta finora." : "Niente da guardare."}</div>`);
+  $("#postaBox").querySelectorAll("button[data-vista]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    const x = await api("ops/posta-vista", { id: b.dataset.vista }, { fn: FN_ACCOUNT, quiet: true });
+    if (x.error) { toast(x.error); b.disabled = false; return; }
+    viewPosta();
   });
 }
 
@@ -1761,8 +1793,9 @@ async function route() {
   // Un privato non ha mese, eccezioni e import: la sua casa sono le spese (con la banca collegata) e i documenti.
   if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
   if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni|banca)/.test(h)) return viewSpese();
-  if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
+  if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; $("#navPosta").hidden = !isOps; }).catch(() => {}); }
   if (h.startsWith("#/operazioni")) return viewOps();
+  if (h.startsWith("#/posta")) return viewPosta();
   if (role === "partner") return viewMetrics();
   const doc = /^#\/doc\/([0-9a-f-]{36})$/.exec(h);
   if (doc) return viewDoc(doc[1]);
@@ -1804,7 +1837,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612081114-39bab0";
+const BUILD = "202612101721-d9296c";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
