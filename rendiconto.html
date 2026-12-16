@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gatebill · Rendicontazione carte aziendali (demo)</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f1923">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjUxMiIgeTI9IjUxMiI+PHN0b3Agc3RvcC1jb2xvcj0iIzViOGNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM4ZTJkMiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2cpIi8+CiAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGEwYzExIiBzdHJva2Utd2lkdGg9IjM0IiBzdHJva2UtbGluZWNhcD0icm91bmQiPgogICAgPHBhdGggZD0iTTIwNiAyMDZhNzAgNzAgMCAwIDEgMCAxMDAiLz4KICAgIDxwYXRoIGQ9Ik0yNTggMTcwYTEyMiAxMjIgMCAwIDEgMCAxNzIiLz4KICAgIDxwYXRoIGQ9Ik0zMTAgMTM0YTE3NCAxNzQgMCAwIDEgMCAyNDQiLz4KICA8L2c+CiAgPGNpcmNsZSBjeD0iMTY2IiBjeT0iMjU2IiByPSIyMiIgZmlsbD0iIzBhMGMxMSIvPgo8L3N2Zz4K">
+<!--
+  DEMO DELLA RENDICONTAZIONE (rendiconto.html): pagina libera, senza login, tutta nel browser.
+  Dati dimostrativi generati sul posto (azienda, dipendenti, esercenti e P.IVA inventati): nessuna chiamata
+  al database, nessun dato vero. Fatta per il CFO di Telepass (16/12/2026): carte aziendali T-Business,
+  notifica subito dopo il pagamento, rendiconto per dipendente, spese in attesa di fattura.
+-->
+<style>
+:root{--navy:#0f1923;--navy2:#152431;--navy3:#24394a;--teal:#38e2d2;--teal-d:#127a70;--blue:#5b8cff;--bg:#f3f4f1;--card:#fff;--ink:#17202a;--muted:#5f6b7a;--line:#dde2e8;--soft:#eef1f4;--good:#1f7a5c;--good-bg:#e3f3ec;--wait:#a6650a;--wait-bg:#fbf0dc;--todo:#2f55c9;--todo-bg:#e6ecfc;--grey-bg:#eceff2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+.top{background:var(--navy);color:#f6f7f4;padding:14px 28px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top img{width:34px;height:34px;border-radius:9px}
+.top .brand{font-weight:600;font-size:18px}
+.top .sub{color:#b9c7d2;font-size:14px}
+.top .tag{margin-left:auto;font-size:12.5px;padding:5px 12px;border-radius:999px;border:1px solid rgba(56,226,210,.45);color:var(--teal);background:rgba(56,226,210,.10)}
+.tabs{display:none;gap:6px;padding:10px 16px;background:var(--navy);border-top:1px solid var(--navy3)}
+.tabs button{flex:1;border:1px solid var(--navy3);background:transparent;color:#b9c7d2;border-radius:10px;padding:8px}
+.tabs button.on{background:var(--teal);color:var(--navy);border-color:var(--teal);font-weight:600}
+.wrap>*{min-width:0}
+.tw{overflow-x:auto}
+.wrap{display:grid;grid-template-columns:400px 1fr;gap:28px;padding:26px 28px;max-width:1560px;margin:0 auto;align-items:start}
+/* ---------- telefono ---------- */
+.phonecol{position:sticky;top:18px}
+.phonecol .lbl{font-size:12px;letter-spacing:2.5px;text-transform:uppercase;color:var(--teal-d);font-weight:700;margin:0 0 10px 4px}
+.phone{width:372px;height:760px;margin:0 auto;border-radius:52px;background:#0b0f14;padding:13px;box-shadow:0 30px 60px -25px rgba(15,25,35,.45)}
+.screen{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.sbar{display:flex;justify-content:space-between;padding:12px 26px 4px;font-size:13px;font-weight:600}
+.notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:20px;background:#0b0f14;z-index:5}
+.app-h{padding:14px 20px 8px}
+.app-h .hi{font-size:13px;color:var(--muted)}
+.app-h h2{margin:2px 0 0;font-size:22px}
+.card{margin:6px 20px 10px;border-radius:18px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#0f1923 0%,#1d3a4c 60%,#127a70 130%);position:relative;overflow:hidden}
+.card .cn{font-size:12px;letter-spacing:2px;color:#b9c7d2;text-transform:uppercase}
+.card .cp{font-size:19px;letter-spacing:2px;margin-top:16px;font-weight:600}
+.card .cm{display:flex;justify-content:space-between;font-size:12px;color:#b9c7d2;margin-top:6px}
+.card .chip{position:absolute;right:18px;top:16px;font-size:12px;font-weight:700;color:var(--teal)}
+.pbtn{margin:0 20px 6px;border:0;border-radius:14px;padding:12px;background:var(--teal);color:var(--navy);font-weight:700}
+.pbtn:disabled{opacity:.55;cursor:default}
+.plist{flex:1;overflow:auto;padding:4px 14px 20px}
+.plist h4{margin:10px 6px 6px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.pi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pi .n{font-weight:600;font-size:14px}
+.pi .m{font-size:12px;color:var(--muted)}
+.pi .a{font-weight:700;font-size:14px;white-space:nowrap;text-align:right}
+.pi .s{font-size:11px;font-weight:600;margin-top:2px;white-space:nowrap}
+.pi.new{animation:flash 2.4s ease-out}
+@keyframes flash{0%{background:#d9fbf6}100%{background:#fff}}
+.notif{position:absolute;left:10px;right:10px;top:-170px;z-index:6;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-radius:20px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.22);transition:top .45s cubic-bezier(.2,.9,.3,1.2)}
+.notif.show{top:44px}
+.notif .nh{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.notif .nh img{width:20px;height:20px;border-radius:5px}
+.notif .nh span:last-child{margin-left:auto}
+.notif .nt{font-weight:700;font-size:14.5px;margin-top:6px}
+.notif .nb{font-size:13.5px;margin-top:2px}
+.sheet{position:absolute;left:0;right:0;bottom:-520px;z-index:7;background:#fff;border-radius:24px 24px 0 0;padding:18px 20px 26px;box-shadow:0 -10px 30px rgba(0,0,0,.18);transition:bottom .4s ease}
+.sheet.show{bottom:0}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.sheet h3{margin:0;font-size:18px}
+.sheet .mm{font-size:13px;color:var(--muted);margin-top:2px}
+.sheet .amt{font-size:30px;font-weight:700;margin:8px 0 4px}
+.fld{margin-top:10px}
+.fld label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.fld select,.fld input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
+.ai{margin-top:10px;font-size:12px;background:var(--soft);border-radius:12px;padding:8px 10px;color:var(--muted)}
+.ai b{color:var(--ink)}
+.sheet .row2{display:flex;gap:10px;margin-top:14px}
+.sheet .row2 button{flex:1;border-radius:14px;padding:12px;border:1px solid var(--line);background:#fff}
+.sheet .row2 .ok{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600}
+/* ---------- amministrazione ---------- */
+.adm h1{margin:0;font-size:26px;letter-spacing:-.4px}
+.adm .hl{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.adm .hl .who{color:var(--muted);font-size:14px}
+.adm .hl .act{margin-left:auto;display:flex;gap:8px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;font-weight:600;font-size:13.5px}
+.btn.dark{background:var(--navy);color:#fff;border-color:var(--navy)}
+.eyebrow{font-size:12px;letter-spacing:2.5px;text-transform:uppercase;color:var(--teal-d);font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;cursor:default}
+.kpi.click{cursor:pointer}
+.kpi.click:hover{border-color:var(--teal-d)}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.kpi .l{font-size:13px;color:var(--muted)}
+.kpi .x{font-size:12px;margin-top:4px;font-weight:600}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-bottom:14px}
+.box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.box h3{margin:0 0 10px;font-size:15px}
+.emp{display:grid;grid-template-columns:1fr 70px 96px 92px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--soft);font-size:13.5px;cursor:pointer}
+.emp:hover{background:var(--soft)}
+.emp.hd{cursor:default;color:var(--muted);font-size:12px;border-top:0;padding-top:0}
+.emp.hd:hover{background:none}
+.emp .r{text-align:right}
+.emp .nm b{display:block;font-weight:600}
+.emp .nm span{font-size:12px;color:var(--muted)}
+.bar{display:grid;grid-template-columns:120px 1fr 80px;gap:8px;align-items:center;font-size:13px;margin:7px 0}
+.bar .t{height:10px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar .t i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--teal))}
+.bar .r{text-align:right;font-weight:600}
+.filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}
+.fchip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px}
+.fchip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.fchip .c{opacity:.7;margin-left:4px}
+.filters input{margin-left:auto;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;min-width:200px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:13.5px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:10px 12px;background:#fafbfa;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--soft);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#f7faf9}
+tr.new td{animation:flash 3s ease-out}
+td .m{font-size:12px;color:var(--muted)}
+td.r,th.r{text-align:right;white-space:nowrap}
+.st{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.st.ok{color:var(--good);background:var(--good-bg)}
+.st.wait{color:var(--wait);background:var(--wait-bg)}
+.st.todo{color:var(--todo);background:var(--todo-bg)}
+.st.grey{color:var(--muted);background:var(--grey-bg)}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+/* ---------- dettaglio ---------- */
+.scrim{position:fixed;inset:0;background:rgba(15,25,35,.35);opacity:0;pointer-events:none;transition:opacity .25s;z-index:20}
+.scrim.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:-560px;bottom:0;width:520px;max-width:100vw;background:var(--bg);z-index:21;transition:right .3s ease;overflow:auto;box-shadow:-20px 0 40px rgba(0,0,0,.15)}
+.drawer.show{right:0}
+.dh{background:var(--navy);color:#fff;padding:20px 24px}
+.dh .x{float:right;border:0;background:transparent;color:#b9c7d2;font-size:22px;line-height:1}
+.dh .m{color:#b9c7d2;font-size:13px}
+.dh .a{font-size:32px;font-weight:700;margin-top:6px}
+.dsec{margin:14px 18px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.dsec h4{margin:0 0 8px;font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:var(--teal-d)}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:13.5px}
+.kv span:nth-child(odd){color:var(--muted)}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;padding:0 0 12px 22px;font-size:13.5px}
+.tl li:before{content:"";position:absolute;left:4px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--good)}
+.tl li:after{content:"";position:absolute;left:8px;top:17px;bottom:-2px;width:1px;background:var(--line)}
+.tl li:last-child:after{display:none}
+.tl li.fut:before{background:#fff;border:2px solid var(--line);left:3px}
+.tl li.now:before{background:var(--wait)}
+.tl li .t{font-size:12px;color:var(--muted)}
+.tl li.fut{color:var(--muted)}
+.priv{background:#eef8f6;border:1px solid #bfe9e3;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px}
+.priv b{color:var(--teal-d)}
+.foot{max-width:1560px;margin:0 auto;padding:0 28px 30px;color:var(--muted);font-size:12.5px}
+@media (max-width:1100px){.wrap{grid-template-columns:1fr;padding:16px}.phonecol{position:static}.tabs{display:flex}.wrap.m-adm .phonecol{display:none}.wrap.m-tel .adm{display:none}.kpis{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.top .tag{margin-left:0}}
+@media (max-width:640px){.kpi .v{font-size:22px}.emp{grid-template-columns:1fr 44px 84px 60px}.top{padding:12px 16px}.hide-s{display:none}.phone{width:100%;max-width:372px;height:720px}.filters input{min-width:0;width:100%;margin-left:0}.adm .hl .act{margin-left:0}.drawer{width:100vw}.kv{grid-template-columns:120px 1fr}}
+</style></head>
+<body>
+<div class="top">
+  <img data-icon alt="">
+  <div><div class="brand">Gatebill</div><div class="sub">Rendicontazione delle carte aziendali, subito dopo il pagamento</div></div>
+  <div class="tag">Demo · dati dimostrativi</div>
+</div>
+<div class="tabs"><button data-m="tel">Telefono</button><button data-m="adm" class="on">Amministrazione</button></div>
+
+<div class="wrap m-adm" id="wrap">
+  <!-- TELEFONO -->
+  <div class="phonecol">
+    <div class="lbl">Il telefono del dipendente</div>
+    <div class="phone"><div class="screen" id="screen">
+      <div class="notch"></div>
+      <div class="sbar"><span id="clock">9:41</span><span>●●● 5G</span></div>
+      <div class="notif" id="notif"></div>
+      <div class="app-h"><div class="hi">Ciao Marco</div><h2>Le mie spese</h2></div>
+      <div class="card"><div class="chip">T-Business</div><div class="cn">Carta aziendale</div><div class="cp">•••• •••• •••• 4821</div><div class="cm"><span>MARCO FERRI</span><span>Rossi Logistica</span></div></div>
+      <button class="pbtn" id="pay">Simula un pagamento con la carta</button>
+      <div class="plist" id="plist"></div>
+      <div class="sheet" id="sheet"></div>
+    </div></div>
+  </div>
+
+  <!-- AMMINISTRAZIONE -->
+  <div class="adm">
+    <div class="hl">
+      <div><div class="eyebrow">Amministrazione</div><h1 id="title">Rendiconto carte aziendali</h1><div class="who">Rossi Logistica S.r.l. (demo) · 6 carte T-Business · aggiornato in tempo reale</div></div>
+      <div class="act"><button class="btn" id="csv">Scarica rendiconto (CSV)</button><button class="btn dark" id="pay2">Simula un pagamento</button></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="two">
+      <div class="box"><h3>Per dipendente</h3><div id="emps"></div></div>
+      <div class="box"><h3>Per categoria</h3><div id="cats"></div></div>
+    </div>
+    <div class="filters" id="filters"></div>
+    <div class="tw"><table><thead><tr><th>Data e ora</th><th>Dipendente</th><th>Esercente</th><th class="hide-s">Trasferta / commessa</th><th class="r">Importo</th><th>Documento fiscale</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="note">Tocca una riga per vedere la ricevuta di pagamento, l'esercente riconosciuto e lo stato della fattura.</div>
+  </div>
+</div>
+<div class="foot">Ambiente dimostrativo di Gatebill: azienda, dipendenti, esercenti e partite IVA sono inventati. Nessun pagamento è reale e nessun dato esce da questa pagina.</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer"></div>
+
+<script>
+(() => {
+const ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjUxMiIgeTI9IjUxMiI+PHN0b3Agc3RvcC1jb2xvcj0iIzViOGNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM4ZTJkMiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2cpIi8+CiAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGEwYzExIiBzdHJva2Utd2lkdGg9IjM0IiBzdHJva2UtbGluZWNhcD0icm91bmQiPgogICAgPHBhdGggZD0iTTIwNiAyMDZhNzAgNzAgMCAwIDEgMCAxMDAiLz4KICAgIDxwYXRoIGQ9Ik0yNTggMTcwYTEyMiAxMjIgMCAwIDEgMCAxNzIiLz4KICAgIDxwYXRoIGQ9Ik0zMTAgMTM0YTE3NCAxNzQgMCAwIDEgMCAyNDQiLz4KICA8L2c+CiAgPGNpcmNsZSBjeD0iMTY2IiBjeT0iMjU2IiByPSIyMiIgZmlsbD0iIzBhMGMxMSIvPgo8L3N2Zz4K";
+document.querySelectorAll('img[data-icon]').forEach((i) => (i.src = ICON));
+const $ = (s) => document.querySelector(s);
+const eur = (n) => n.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+const pad = (n) => String(n).padStart(2, "0");
+const DAY = 86400000;
+const fmtD = (t) => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
+const fmtT = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDT = (t) => `${fmtD(t)} ${fmtT(t)}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// generatore deterministico: la demo è uguale a ogni apertura
+let seed = 20261216;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+
+// P.IVA inventata ma con la cifra di controllo giusta
+function piva(base) {
+  const d = String(((base * 1357) % 8999999999) + 1000000000).slice(0, 10).split("").map(Number);
+  let s = 0;
+  d.forEach((x, i) => { if (i % 2 === 0) s += x; else { const y = x * 2; s += y > 9 ? y - 9 : y; } });
+  return d.join("") + ((10 - (s % 10)) % 10);
+}
+
+const EMP = [
+  { id: "mf", name: "Marco Ferri", role: "Commerciale Nord", card: "4821" },
+  { id: "gc", name: "Giulia Conti", role: "Assistenza tecnica", card: "7730" },
+  { id: "lr", name: "Luca Romano", role: "Direzione", card: "1954" },
+  { id: "sg", name: "Sara Galli", role: "Commerciale Centro", card: "6602" },
+  { id: "dm", name: "Davide Marras", role: "Logistica", card: "3318" },
+  { id: "er", name: "Elena Rizzi", role: "Acquisti", card: "9047" },
+];
+const CAT = { fuel: "Carburante", restaurant: "Ristorazione", hotel: "Alloggio", rail: "Treni", parking: "Parcheggi", taxi: "Taxi", retail: "Materiali", bar: "Bar" };
+const M = [
+  { d: "STAZ.SERV. A1 FIORENZUOLA", n: "Carburanti Val d'Arda S.r.l.", c: "Fiorenzuola d'Arda (PC)", k: "fuel", a: [55, 95], p: 1384620 },
+  { d: "Q-SERVICE CASALECCHIO", n: "Servizi Stradali Reno S.r.l.", c: "Casalecchio di Reno (BO)", k: "fuel", a: [48, 88], p: 2291745 },
+  { d: "RIST DA GINO SRL", n: "Ristorante Da Gino S.r.l.", c: "Milano", k: "restaurant", a: [28, 74], p: 3381206 },
+  { d: "OSTERIA DEL PORTO", n: "Osteria del Porto di Lazzari & C. S.n.c.", c: "Genova", k: "restaurant", a: [32, 96], p: 1844503 },
+  { d: "TRATTORIA LA PERGOLA", n: "La Pergola S.a.s.", c: "Bologna", k: "restaurant", a: [24, 58], p: 2706633 },
+  { d: "HOTEL BELVEDERE BO", n: "Belvedere Hotels S.p.A.", c: "Bologna", k: "hotel", a: [98, 189], p: 4120977 },
+  { d: "HOTEL CENTRALE FI", n: "Albergo Centrale Firenze S.r.l.", c: "Firenze", k: "hotel", a: [110, 215], p: 5530218 },
+  { d: "BIGLIETTERIA FERROVIARIA", n: "Ferrovie Regionali Servizi S.p.A.", c: "online", k: "rail", a: [19, 89], p: 1019334 },
+  { d: "PARK CENTRO STAZIONE", n: "Parcheggi Centro S.r.l.", c: "Roma", k: "parking", a: [8, 26], p: 6602781 },
+  { d: "GARAGE SAN BABILA", n: "Autorimessa San Babila S.r.l.", c: "Milano", k: "parking", a: [14, 38], p: 7713054 },
+  { d: "RADIOTAXI 4040 SOC COOP", n: "Radiotaxi Milano Soc. Coop.", c: "Milano", k: "taxi", a: [16, 42], p: 3017722 },
+  { d: "FERRAMENTA MODERNA", n: "Ferramenta Moderna di Pinna G.", c: "Cagliari", k: "retail", a: [22, 140], p: 2850169 },
+  { d: "BAR CENTRALE", n: "Bar Centrale di Sanna M.", c: "Firenze", k: "bar", a: [2.2, 9.5], p: 6094418 },
+];
+const TRIPS = ["Trasferta Milano · cliente Arredo Nord", "Trasferta Bologna · fiera", "Commessa 2026-118 · Genova porto", "Trasferta Firenze · audit fornitori", "Commessa 2026-121 · Roma", "Spese generali"];
+
+// stati del documento fiscale
+const DOC = {
+  matched: { cls: "ok", lbl: "Fattura arrivata" },
+  waiting: { cls: "wait", lbl: "In attesa di fattura" },
+  receipt: { cls: "grey", lbl: "Scontrino" },
+  todo: { cls: "todo", lbl: "Da completare" },
+};
+
+const now = Date.now();
+const tx = [];
+let nid = 1;
+function addTx(t, emp, m, amount, opts = {}) {
+  const o = {
+    id: nid++, t, emp, m, amount, trip: opts.trip ?? pick(TRIPS), note: opts.note || "",
+    auth: Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"[Math.floor(rnd() * 34)]).join(""),
+    notifyS: 2 + Math.floor(rnd() * 5), aiS: 20 + Math.floor(rnd() * 60),
+    confirmed: opts.confirmed ?? true, doc: opts.doc, fresh: !!opts.fresh,
+  };
+  o.invNo = o.doc === "matched" ? `${Math.floor(rnd() * 900 + 100)}/${new Date(t).getFullYear()}` : null;
+  o.invAfterH = 2 + Math.floor(rnd() * 70);
+  tx.push(o);
+  return o;
+}
+// 21 giorni di spese, ~55 movimenti; molte in attesa di fattura (le più recenti)
+for (let i = 0; i < 56; i++) {
+  const ago = Math.pow(rnd(), 1.15) * 21;
+  const d = new Date(now - ago * DAY);
+  d.setHours(7 + Math.floor(rnd() * 14), Math.floor(rnd() * 60), 0, 0);
+  if (d.getTime() > now - 20 * 60000) d.setTime(now - (30 + rnd() * 300) * 60000);
+  const m = pick(M), emp = pick(EMP);
+  const amount = Math.round((m.a[0] + rnd() * (m.a[1] - m.a[0])) * 100) / 100;
+  const ageD = (now - d.getTime()) / DAY;
+  let doc;
+  if (m.k === "bar") doc = "receipt";
+  else if (ageD < 2.5) doc = rnd() < 0.85 ? "waiting" : "matched";
+  else if (ageD < 9) doc = rnd() < 0.55 ? "waiting" : "matched";
+  else doc = rnd() < 0.3 ? "waiting" : "matched";
+  const confirmed = !(ageD < 4 && rnd() < 0.3);
+  addTx(d.getTime(), emp, m, amount, { doc, confirmed, trip: confirmed ? undefined : "" });
+}
+tx.sort((a, b) => b.t - a.t);
+const docOf = (o) => (!o.confirmed ? "todo" : o.doc);
+
+// ---------- amministrazione ----------
+let filter = "all", query = "", empFilter = null;
+function visible() {
+  return tx.filter((o) => {
+    if (empFilter && o.emp.id !== empFilter) return false;
+    if (filter === "waiting" && !(o.doc === "waiting")) return false;
+    if (filter === "matched" && o.doc !== "matched") return false;
+    if (filter === "todo" && o.confirmed) return false;
+    if (query) {
+      const q = query.toLowerCase();
+      if (![o.emp.name, o.m.n, o.m.d, o.m.c, o.trip, CAT[o.m.k]].join(" ").toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+}
+function renderAdmin(highlightId) {
+  const tot = tx.reduce((s, o) => s + o.amount, 0);
+  const w = tx.filter((o) => o.doc === "waiting"), wTot = w.reduce((s, o) => s + o.amount, 0);
+  const conf = tx.filter((o) => o.confirmed).length;
+  const avgN = Math.round(tx.reduce((s, o) => s + o.notifyS, 0) / tx.length);
+  $("#kpis").innerHTML = `
+    <div class="kpi"><div class="l">Spese con carta, ultimi 21 giorni</div><div class="v">${eur(tot)}</div><div class="x" style="color:var(--muted)">${tx.length} pagamenti · 6 carte</div></div>
+    <div class="kpi click" data-f="todo"><div class="l">Rendicontate dal dipendente</div><div class="v">${Math.round((conf / tx.length) * 100)}%</div><div class="x" style="color:var(--todo)">${tx.length - conf} da completare</div></div>
+    <div class="kpi click" data-f="waiting"><div class="l">In attesa di fattura</div><div class="v">${w.length}</div><div class="x" style="color:var(--wait)">${eur(wTot)} · richieste già inviate</div></div>
+    <div class="kpi"><div class="l">Notifica al dipendente</div><div class="v">${avgN} s</div><div class="x" style="color:var(--good)">in media dopo il pagamento</div></div>`;
+  document.querySelectorAll(".kpi.click").forEach((k) => (k.onclick = () => { filter = k.dataset.f; empFilter = null; renderAdmin(); }));
+
+  // per dipendente
+  let h = `<div class="emp hd"><span>Dipendente</span><span class="r">Spese</span><span class="r">Totale</span><span class="r">In attesa</span></div>`;
+  EMP.map((e) => {
+    const l = tx.filter((o) => o.emp.id === e.id);
+    return { e, n: l.length, tot: l.reduce((s, o) => s + o.amount, 0), w: l.filter((o) => o.doc === "waiting").length };
+  }).sort((a, b) => b.tot - a.tot).forEach(({ e, n, tot, w }) => {
+    h += `<div class="emp" data-e="${e.id}"><span class="nm"><b>${esc(e.name)}${empFilter === e.id ? " ✓" : ""}</b><span>${esc(e.role)} · ••${e.card}</span></span><span class="r">${n}</span><span class="r">${eur(tot)}</span><span class="r">${w ? `<span class="st wait">${w}</span>` : "–"}</span></div>`;
+  });
+  $("#emps").innerHTML = h;
+  document.querySelectorAll(".emp[data-e]").forEach((r) => (r.onclick = () => { empFilter = empFilter === r.dataset.e ? null : r.dataset.e; renderAdmin(); }));
+
+  // per categoria
+  const bc = {};
+  tx.forEach((o) => (bc[o.m.k] = (bc[o.m.k] || 0) + o.amount));
+  const mx = Math.max(...Object.values(bc));
+  $("#cats").innerHTML = Object.entries(bc).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+    `<div class="bar"><span>${CAT[k]}</span><span class="t"><i style="width:${(v / mx) * 100}%"></i></span><span class="r">${eur(v)}</span></div>`).join("");
+
+  // filtri
+  const cnt = { all: tx.length, waiting: w.length, matched: tx.filter((o) => o.doc === "matched").length, todo: tx.length - conf };
+  const F = [["all", "Tutte"], ["waiting", "In attesa di fattura"], ["todo", "Da completare"], ["matched", "Con fattura"]];
+  $("#filters").innerHTML = F.map(([k, l]) => `<button class="fchip ${filter === k ? "on" : ""}" data-f="${k}">${l}<span class="c">${cnt[k]}</span></button>`).join("")
+    + (empFilter ? `<button class="fchip on" data-clear="1">${esc(EMP.find((e) => e.id === empFilter).name)} ✕</button>` : "")
+    + `<input id="q" placeholder="Cerca dipendente, esercente, trasferta" value="${esc(query)}">`;
+  document.querySelectorAll(".fchip[data-f]").forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderAdmin(); }));
+  const cl = document.querySelector(".fchip[data-clear]"); if (cl) cl.onclick = () => { empFilter = null; renderAdmin(); };
+  const q = $("#q");
+  q.oninput = () => { query = q.value; renderRows(); };
+  $("#title").textContent = filter === "waiting" ? "Spese in attesa di fattura" : "Rendiconto carte aziendali";
+  renderRows(highlightId);
+}
+function statusCell(o) {
+  const d = DOC[docOf(o)];
+  let sub = "";
+  if (!o.confirmed) sub = "manca trasferta o commessa";
+  else if (o.doc === "waiting") {
+    const days = Math.floor((now - o.t) / DAY);
+    sub = days >= 7 ? `richiesta inviata · sollecito il ${fmtD(o.t + 7 * DAY)}` : `richiesta all'esercente inviata${o.fresh ? " ora" : ` il ${fmtD(o.t + 5 * 60000)}`}`;
+  } else if (o.doc === "matched") sub = `n. ${o.invNo} · abbinata`;
+  else if (o.doc === "receipt") sub = "spesa sotto soglia";
+  return `<span class="st ${d.cls}">${d.lbl}</span><div class="m">${sub}</div>`;
+}
+function renderRows(highlightId) {
+  const v = visible();
+  $("#rows").innerHTML = v.length ? v.map((o) => `
+    <tr data-id="${o.id}" class="${o.id === highlightId ? "new" : ""}">
+      <td>${fmtD(o.t)}<div class="m">${fmtT(o.t)}</div></td>
+      <td>${esc(o.emp.name)}<div class="m">••${o.emp.card}</div></td>
+      <td>${esc(o.m.n)}<div class="m">${CAT[o.m.k]} · ${esc(o.m.c)}</div></td>
+      <td class="hide-s">${o.trip ? esc(o.trip) : `<span class="m">–</span>`}</td>
+      <td class="r"><b>${eur(o.amount)}</b></td>
+      <td>${statusCell(o)}</td>
+    </tr>`).join("") : `<tr><td colspan="6" class="m" style="padding:18px">Nessuna spesa con questi filtri.</td></tr>`;
+  document.querySelectorAll("#rows tr[data-id]").forEach((r) => (r.onclick = () => openDetail(+r.dataset.id)));
+}
+
+// ---------- dettaglio ----------
+function openDetail(id) {
+  const o = tx.find((x) => x.id === id);
+  const d = DOC[docOf(o)];
+  const ivaR = ["restaurant", "hotel", "taxi", "rail"].includes(o.m.k) ? 10 : 22;
+  const net = o.amount / (1 + ivaR / 100);
+  const steps = [];
+  steps.push([o.t, `Pagamento con carta T-Business ••${o.emp.card}`, `autorizzazione ${o.auth}`]);
+  steps.push([o.t + o.notifyS * 1000, `Notifica sul telefono di ${o.emp.name.split(" ")[0]}`, `${o.notifyS} secondi dopo il pagamento`]);
+  steps.push([o.t + o.aiS * 1000, `Esercente riconosciuto: ${o.m.n}`, `P.IVA ${piva(o.m.p)} · dal descrittore «${o.m.d}»`]);
+  if (o.confirmed) steps.push([o.t + (3 + (o.id % 40)) * 60000, `Rendicontata dal dipendente`, o.trip || "Spese generali"]);
+  let fut = [];
+  if (o.doc === "matched") {
+    steps.push([o.t + 5 * 60000, "Richiesta di fattura inviata all'esercente", "email automatica, con i dati dell'azienda"]);
+    steps.push([o.t + o.invAfterH * 3600000, `Fattura elettronica n. ${o.invNo} arrivata dal Sistema di Interscambio`, "abbinata alla spesa in automatico"]);
+  } else if (o.doc === "waiting") {
+    steps.push([o.t + 5 * 60000, "Richiesta di fattura inviata all'esercente", "email automatica, con i dati dell'azienda"]);
+    if (now - o.t >= 7 * DAY) steps.push([o.t + 7 * DAY, "Sollecito inviato", "nessuna risposta dopo 7 giorni"]);
+    fut = [
+      [o.t + 14 * DAY, now - o.t >= 7 * DAY ? "Secondo sollecito" : "Sollecito, se la fattura non arriva", ""],
+      [o.t + 102 * DAY, "Se la fattura non arriva: prima verifica, poi comunicazione TD29", "entro 90 giorni dal termine per fatturare"],
+    ];
+  } else if (o.doc === "receipt") {
+    steps.push([o.t + 30 * 60000, "Scontrino allegato dal dipendente", "spesa sotto soglia: nessuna richiesta di fattura"]);
+  }
+  const tl = steps.map(([t, a, b], i) => `<li class="${i === steps.length - 1 && o.doc === "waiting" ? "now" : ""}"><div>${esc(a)}</div><div class="t">${fmtDT(t)}${b ? " · " + esc(b) : ""}</div></li>`).join("")
+    + fut.map(([t, a, b]) => `<li class="fut"><div>${esc(a)}</div><div class="t">entro il ${fmtD(t)}${b ? " · " + esc(b) : ""}</div></li>`).join("");
+  const td29 = o.doc === "waiting" ? `<div class="priv"><b>Il cassetto fiscale resta del cliente.</b> Gatebill non entra e non naviga nel cassetto fiscale dell'azienda. Solo se questa fattura non arriva entro i termini, prima di preparare la TD29, l'app dell'azienda (protetta da password, la vede solo l'azienda) controlla se la fattura di <i>questa</i> spesa esiste già. Passaggio facoltativo: si può disattivare.</div>` : "";
+  $("#drawer").innerHTML = `
+    <div class="dh"><button class="x" id="dx" aria-label="Chiudi">✕</button><div class="m">${fmtDT(o.t)} · ${esc(o.emp.name)} · ••${o.emp.card}</div><div style="font-size:18px;font-weight:600;margin-top:4px">${esc(o.m.n)}</div><div class="a">${eur(o.amount)}</div><span class="st ${d.cls}">${d.lbl}</span></div>
+    <div class="dsec"><h4>Ricevuta di pagamento</h4><div class="kv">
+      <span>Data e ora</span><span>${fmtDT(o.t)}</span>
+      <span>Carta</span><span>T-Business ••${o.emp.card} · ${esc(o.emp.name)}</span>
+      <span>Descrittore banca</span><span>${esc(o.m.d)}</span>
+      <span>Autorizzazione</span><span>${o.auth}</span>
+      <span>Categoria</span><span>${CAT[o.m.k]}</span>
+      <span>Trasferta / commessa</span><span>${o.trip ? esc(o.trip) : "<i>da indicare dal dipendente</i>"}</span>
+    </div></div>
+    <div class="dsec"><h4>Esercente riconosciuto</h4><div class="kv">
+      <span>Ragione sociale</span><span>${esc(o.m.n)}</span>
+      <span>Partita IVA</span><span>${piva(o.m.p)}</span>
+      <span>Luogo</span><span>${esc(o.m.c)}</span>
+      <span>IVA stimata</span><span>${ivaR}% · ${eur(o.amount - net)} su ${eur(net)}</span>
+    </div></div>
+    <div class="dsec"><h4>Cronologia</h4><ul class="tl">${tl}</ul>${td29}</div>`;
+  $("#drawer").classList.add("show"); $("#scrim").classList.add("show");
+  $("#dx").onclick = closeDetail;
+}
+function closeDetail() { $("#drawer").classList.remove("show"); $("#scrim").classList.remove("show"); }
+$("#scrim").onclick = closeDetail;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+
+// ---------- telefono ----------
+const ME = EMP[0];
+function renderPhone(newId) {
+  const mine = tx.filter((o) => o.emp.id === ME.id);
+  const todo = mine.filter((o) => !o.confirmed), rest = mine.filter((o) => o.confirmed).slice(0, 12);
+  const item = (o) => {
+    const d = DOC[docOf(o)];
+    return `<div class="pi ${o.id === newId ? "new" : ""}" data-id="${o.id}"><div><div class="n">${esc(o.m.n)}</div><div class="m">${fmtD(o.t)} ${fmtT(o.t)} · ${o.trip ? esc(o.trip.split(" · ")[0]) : CAT[o.m.k]}</div></div><div><div class="a">${eur(o.amount)}</div><div class="s" style="color:var(--${d.cls === "grey" ? "muted" : d.cls === "ok" ? "good" : d.cls})">${d.lbl}</div></div></div>`;
+  };
+  $("#plist").innerHTML = (todo.length ? `<h4>Da completare</h4>${todo.map(item).join("")}` : "") + `<h4>Ultime spese</h4>${rest.map(item).join("")}`;
+  document.querySelectorAll("#plist .pi").forEach((p) => (p.onclick = () => {
+    const o = tx.find((x) => x.id === +p.dataset.id);
+    if (!o.confirmed) openSheet(o); else openDetail(o.id);
+  }));
+}
+function tick() { const d = new Date(); $("#clock").textContent = `${d.getHours()}:${pad(d.getMinutes())}`; }
+tick(); setInterval(tick, 15000);
+
+let demoIdx = 0;
+const DEMO = [
+  { m: 2, a: 38.5, trip: TRIPS[0] }, { m: 0, a: 72.4, trip: TRIPS[0] }, { m: 9, a: 24, trip: TRIPS[0] },
+  { m: 5, a: 146, trip: TRIPS[1] }, { m: 10, a: 21.8, trip: TRIPS[0] }, { m: 7, a: 49.9, trip: TRIPS[1] },
+];
+function simulate() {
+  const btns = [$("#pay"), $("#pay2")];
+  btns.forEach((b) => (b.disabled = true));
+  if (matchMedia("(max-width:1100px)").matches) setMode("tel");
+  const s = DEMO[demoIdx++ % DEMO.length];
+  const m = M[s.m];
+  const o = addTx(Date.now(), ME, m, s.a, { doc: "waiting", confirmed: false, trip: "", fresh: true });
+  o.notifyS = 3; o.aiS = 24; o.suggest = s.trip;
+  tx.sort((a, b) => b.t - a.t);
+  $("#pay").textContent = "Pagamento in corso…";
+  setTimeout(() => {
+    // dopo il pagamento: notifica
+    const n = $("#notif");
+    n.innerHTML = `<div class="nh"><img src="${ICON}" alt=""><span>GATEBILL</span><span>adesso</span></div>
+      <div class="nt">${eur(o.amount)} · ${esc(m.n)}</div>
+      <div class="nb">Carta T-Business ••${ME.card} · ${CAT[m.k]} a ${esc(m.c)}. Tocca per confermare la trasferta.</div>`;
+    n.classList.add("show");
+    n.onclick = () => { n.classList.remove("show"); openSheet(o); };
+    renderPhone(o.id); renderAdmin(o.id);
+    $("#pay").textContent = "Simula un pagamento con la carta";
+    setTimeout(() => { if (n.classList.contains("show")) { n.classList.remove("show"); openSheet(o); } }, 3200);
+  }, 1100);
+}
+function openSheet(o) {
+  const sel = (o.suggest || TRIPS[0]);
+  $("#sheet").innerHTML = `<div class="grab"></div>
+    <h3>${esc(o.m.n)}</h3><div class="mm">${fmtDT(o.t)} · carta ••${o.emp.card}</div>
+    <div class="amt">${eur(o.amount)}</div>
+    <div class="ai">Riconosciuto da Gatebill: <b>${esc(o.m.n)}</b>, P.IVA ${piva(o.m.p)}, ${esc(o.m.c)}. La richiesta di fattura parte da sola.</div>
+    <div class="fld"><label>Trasferta o commessa</label><select id="s-trip">${TRIPS.map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+    <div class="fld"><label>Nota (facoltativa)</label><input id="s-note" placeholder="es. pranzo con il cliente"></div>
+    <div class="row2"><button id="s-later">Più tardi</button><button class="ok" id="s-ok">Conferma</button></div>`;
+  $("#sheet").classList.add("show");
+  $("#s-later").onclick = () => { $("#sheet").classList.remove("show"); done(); };
+  $("#s-ok").onclick = () => {
+    o.trip = $("#s-trip").value; o.note = $("#s-note").value; o.confirmed = true;
+    $("#sheet").classList.remove("show");
+    renderPhone(o.id); renderAdmin(o.id); done();
+  };
+}
+function done() { [$("#pay"), $("#pay2")].forEach((b) => (b.disabled = false)); }
+$("#pay").onclick = simulate;
+$("#pay2").onclick = simulate;
+
+// ---------- CSV ----------
+$("#csv").onclick = () => {
+  const rows = [["Data", "Ora", "Dipendente", "Carta", "Esercente", "P.IVA", "Luogo", "Categoria", "Trasferta/commessa", "Importo", "Documento fiscale"]];
+  visible().forEach((o) => rows.push([fmtD(o.t) + "/" + new Date(o.t).getFullYear(), fmtT(o.t), o.emp.name, "T-Business ••" + o.emp.card, o.m.n, piva(o.m.p), o.m.c, CAT[o.m.k], o.trip, o.amount.toFixed(2).replace(".", ","), DOC[docOf(o)].lbl + (o.invNo ? " n. " + o.invNo : "")]));
+  const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "rendiconto-carte-aziendali.csv"; a.click();
+};
+
+// ---------- telefono / amministrazione su schermi piccoli ----------
+function setMode(m) {
+  $("#wrap").className = "wrap m-" + m;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+}
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
+if (location.hash === "#attesa") filter = "waiting";
+renderPhone(); renderAdmin();
+})();
+</script>
+</body></html>
