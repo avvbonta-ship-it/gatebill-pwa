@@ -215,7 +215,7 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 
 // P.IVA inventata ma con la cifra di controllo giusta
 function piva(base) {
-  const d = String(base).padStart(10, "0").slice(0, 10).split("").map(Number);
+  const d = String(((base * 1357) % 8999999999) + 1000000000).slice(0, 10).split("").map(Number);
   let s = 0;
   d.forEach((x, i) => { if (i % 2 === 0) s += x; else { const y = x * 2; s += y > 9 ? y - 9 : y; } });
   return d.join("") + ((10 - (s % 10)) % 10);
