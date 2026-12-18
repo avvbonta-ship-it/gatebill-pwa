@@ -36,6 +36,9 @@ p.lead{color:var(--muted);margin:0 0 14px;max-width:70ch}
 .tile b{display:block;font-size:22px;font-weight:600;line-height:1.1}
 .tile small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
 .tile.good b{color:var(--good)} .tile.warn b{color:var(--warn)}
+.abb{list-style:none;padding:0;margin:0}.abb li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.abb .who{flex:1 1 220px;min-width:0}.abb .cost{text-align:right;white-space:nowrap}.abb .cost small{display:block;color:var(--muted);font-size:12.5px}
+.abb a.btn{white-space:nowrap;font-size:14px;padding:6px 10px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 input,select,textarea,button{font:inherit}
 input[type=text],input[type=email],input[type=password],input[type=number],input[type=month],select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);min-width:0}
@@ -101,6 +104,8 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/cartelle" data-co>Projekt och resor</a>
     <a href="#/eccezioni" data-co>Att titta på<span class="n" id="excN"></span></a>
     <a href="#/spese" data-pe hidden>Spese</a>
+    <a href="#/abbonamenti" id="navAbb" hidden>Abbonamenti</a>
+    <a href="#/disdette" id="navDis" hidden>Disdette</a>
     <a href="#/documenti">Underlag</a>
     <a href="#/tocchi" data-it>Tryck</a>
     <a href="#/importa" data-co>Importera</a>
@@ -123,6 +128,7 @@ const FN_DOCS = `${SUPABASE_URL}/functions/v1/gatebill-docs`; // documenti: impo
 const FN_BANCA = `${SUPABASE_URL}/functions/v1/gatebill-banca`; // collega la banca (open banking, Enable Banking)
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
 const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
+const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
 const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Integritet (IT)</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Villkor (IT)</a>`;
@@ -260,6 +266,55 @@ async function boot() {
   if (guestError && !session) viewLogin(guestError);
 }
 
+// FATTURE D'ACQUISTO SENZA GESTI: il cliente registra una volta, sul portale dell'Agenzia, il codice
+// destinatario del canale SdI di Gatebill (Openapi, JKKZDGR). Da lì SdI consegna a Gatebill tutte le
+// fatture d'acquisto, qualunque codice abbia scritto il fornitore. Niente deleghe né intermediari:
+// è l'unico passo che l'Agenzia lascia fare solo al titolare della P.IVA con SPID/CIE/CNS.
+// settings.sdi_registered_at = il cliente dice di averlo fatto; settings.sdi_in_first_at = è arrivata la prima.
+const SDI_CODE = "JKKZDGR";
+const PORTALE_FC = "https://ivaservizi.agenziaentrate.gov.it/portale/";
+const sdiDaCollegare = () => !!tenant && tenant.kind !== "person" && !SE() && !tenant.settings?.test && !tenant.settings?.demo && !tenant.settings?.sdi_in_first_at;
+function sdiBanner() {
+  if (!sdiDaCollegare()) return "";
+  const fatto = tenant.settings?.sdi_registered_at;
+  return fatto
+    ? `<div class="msg info">Codice destinatario registrato il ${dmy(fatto)}: Gatebill aspetta la prima fattura d'acquisto da SdI. <a href="#/collega-sdi">Dettagli</a></div>`
+    : `<div class="msg" style="background:#fff8e6;border:1px solid #f0d58c"><b>Manca un passo di due minuti</b> perché le fatture d'acquisto arrivino da sole in Gatebill. <a href="#/collega-sdi">Fallo ora</a></div>`;
+}
+async function viewSdiSetup() {
+  const { data: t } = await sb.from("tenants").select("sdi_code, settings").eq("id", tenant.id).maybeSingle();
+  const st = t?.settings ?? tenant.settings ?? {};
+  const prev = (t?.sdi_code && t.sdi_code !== SDI_CODE && t.sdi_code !== "0000000") ? t.sdi_code : (st.sdi_prev_code ?? null);
+  const stato = st.sdi_in_first_at
+    ? `<div class="msg ok">Collegato: la prima fattura d'acquisto è arrivata il ${dmy(st.sdi_in_first_at)}. Da qui in poi arrivano tutte da sole.</div>`
+    : st.sdi_registered_at ? `<div class="msg info">Hai registrato il codice il ${dmy(st.sdi_registered_at)}. Appena SdI consegna la prima fattura d'acquisto, qui compare «Collegato».</div>` : "";
+  main.innerHTML = `<div class="card" style="max-width:620px"><h1>Fatture d'acquisto in automatico</h1>
+    <p class="hint">Una volta sola, circa due minuti. Poi ogni fattura che un fornitore italiano intesta all'azienda arriva in Gatebill da SdI, senza scaricare niente e senza inoltrare email. Gatebill riceve solo le fatture d'acquisto: non vede quelle che l'azienda emette.</p>
+    ${stato}
+    <ol style="line-height:1.7;padding-left:20px">
+      <li>Copia il codice destinatario di Gatebill:<br><span style="font:600 22px/1.4 ui-monospace,monospace;letter-spacing:2px">${SDI_CODE}</span> <button id="sdiCopy">Kopiera</button></li>
+      <li>Apri il <a href="${PORTALE_FC}" target="_blank" rel="noopener">portale Fatture e Corrispettivi</a> ed entra con SPID, CIE o CNS. Per una società entra il legale rappresentante e sceglie la partita IVA della società.</li>
+      <li>Vai su <b>Fatture elettroniche e altri servizi</b> › <b>Registrazione dell'indirizzo telematico</b>, scegli <b>Codice destinatario</b>, incolla <b>${SDI_CODE}</b> e conferma.</li>
+      <li>Torna qui e premi «Fatto».</li>
+    </ol>
+    ${prev ? `<div class="msg" style="background:#fff8e6;border:1px solid #f0d58c">Oggi le fatture dell'azienda arrivano al codice <b>${esc(prev)}</b>, di solito il gestionale o il commercialista. Dopo la registrazione le riceverà Gatebill al suo posto. Il commercialista continua a vederle tutte nel cassetto fiscale; avvisalo che d'ora in poi le trova anche in Gatebill.</div>` : ""}
+    <div class="row" style="margin-top:12px">${st.sdi_in_first_at ? "" : `<button class="primary" id="sdiDone">${st.sdi_registered_at ? "L'ho rifatto adesso" : "Fatto"}</button>`}<a href="#/mese" style="margin-left:12px">${st.sdi_registered_at || st.sdi_in_first_at ? "Torna al mese" : "Lo faccio dopo"}</a></div></div>`;
+  track("form", "collega-sdi");
+  $("#sdiCopy").onclick = async (e) => { try { await navigator.clipboard.writeText(SDI_CODE); e.target.textContent = "Copiato"; } catch { toast("Copia a mano: " + SDI_CODE); } };
+  const done = $("#sdiDone");
+  if (done) done.onclick = async () => {
+    if (role !== "admin") return toast("Può segnarlo solo un amministratore dell'azienda");
+    done.disabled = true;
+    const settings = { ...st, sdi_registered_at: new Date().toISOString(), ...(prev ? { sdi_prev_code: prev } : {}) };
+    const { error } = await sb.from("tenants").update({ sdi_code: SDI_CODE, settings }).eq("id", tenant.id);
+    if (error) { done.disabled = false; return toast(error.message); }
+    tenant.settings = settings;
+    track("done", "collega-sdi");
+    toast("Fatto: Gatebill aspetta la prima fattura da SdI");
+    viewSdiSetup();
+  };
+}
+
 async function loadTenants() {
   await sb.rpc("claim_memberships");
   // Solo le proprie appartenenze: chi è membro vede anche le righe dei colleghi, e senza filtro la stessa azienda comparirebbe più volte.
@@ -394,7 +449,7 @@ function viewSignup(msg) {
     track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
-    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = person || trial ? "#/mese" : "#/collega-sdi"; route();
   };
 }
 
@@ -507,7 +562,7 @@ async function viewMonth() {
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
     <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Exportera CSV</button>${SE() ? `<button id="sie">Exportera SIE</button>` : ""}<button id="run">Uppdatera matchningar</button></div>
-    <div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
+    ${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
   if (!SE() && PENDING_ON) loadPending(from, to);
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Klart: ${r.matched_auto + r.matched_periodic} matchade, ${r.exceptions_opened} nya avvikelser`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
@@ -828,7 +883,7 @@ async function viewExceptions() {
     const cnd = cands.get(t.id);
     if (cnd) actions += `<button class="primary" data-a="candidato">È ${esc(cnd.nome)}</button> `;
     if (e.reason === "merchant_unknown" || !m) actions += cnd ? `<button data-a="identify">Nej, jag anger vem det är</button> ` : aiNo.has(t.id) ? `<button data-a="identify">Ange säljaren</button> <button data-a="foto">Fotografa lo scontrino</button> ` : `<span class="hint">Jag letar själv efter säljaren (namn och ort i offentliga register): när jag hittar den begär jag fakturan.</span> <button data-a="identify">Ange säljaren</button> `;
-    const portale = m?.portal_url ? `<a class="btn" href="${esc(m.portal_url)}" target="_blank" rel="noopener">${inAutofattura(m) ? "Originalkvitto" : "Hämta fakturan"} från ${esc(m.canonical_name)}</a> ` : "";
+    const portale = m?.portal_url ? `<a class="btn" href="${esc(m.portal_url)}" target="_blank" rel="noopener">${inAutofattura(m) ? "Ricevuta originale" : m.category === "toll" ? "Chiedi la fattura (con la ricevuta del casello, entro il 31/12)" : "Scarica la fattura"} da ${esc(m.canonical_name)}</a> ` : "";
     if (e.reason !== "merchant_unknown" && inAutofattura(m)) actions += `<span class="hint">Utländsk leverantör: momsen redovisas med omvänd skattskyldighet för ${esc(meseDi(t.booking_date))}. Kvittot matchas automatiskt när det kommer.</span> ${portale}`;
     else if (e.reason !== "merchant_unknown" && m?.invoice_channel === "portale") actions += portale;
     else if (LANG === "it" && e.reason !== "merchant_unknown" && m && m.issues_invoice !== false) actions += `<button data-a="askMerchant" data-to="${esc(m.pec || m.email || "")}">Be säljaren om faktura</button> `;
@@ -1300,6 +1355,185 @@ async function viewSpese() {
     ${noBank ? `<p class="hint" style="margin-top:12px">La banca non è collegata: <a href="#/impostazioni">collegala</a> per ricevere le spese da sola.</p>` : ""}`;
 }
 
+// ------------------------------------------------------------------ privato: i tuoi abbonamenti
+// Lo scanner (funzione gatebill-abbonamenti, _shared/subscriptions.ts) trova nei movimenti gli addebiti che
+// tornano. Dietro un interruttore spento per difetto: la voce di menu compare solo se la funzione dice
+// enabled (app_assets.abbonamenti = 'on' per tutti, o tenants.settings.abbonamenti = true per un profilo).
+// «Disdici» apre dentro Gatebill la richiesta di disdetta già compilata (#/disdici/<voce>); le richieste
+// si vedono in «Le mie disdette» (#/disdette). Il servizio lo presta la società di Gatebill: condizioni e
+// delega sono in bozza (docs/disdette-*-BOZZA.md). Il canale dipende dall'operatore (cancelRoute in
+// _shared/subscriptions.ts): Fastweb dopo il 13/03/2022 e i servizi digitali restano «da valutare».
+const PRESTATORE_DISDETTE = "risarcimento.net S.r.l. (Via XX Settembre 25, Cagliari, P. IVA 04080050927)";
+const abbOn = new Map();   // tenant.id → true/false, chiesto una volta per profilo
+let abbData = null;        // l'ultimo elenco letto, per aprire la richiesta senza rileggere i movimenti
+function abbFlag() {
+  const els = [$("#navAbb"), $("#navDis")];
+  const show = (v) => els.forEach((e) => { e.hidden = !v; });
+  if (tenant?.kind !== "person") return show(false);
+  if (abbOn.has(tenant.id)) return show(abbOn.get(tenant.id));
+  show(false);
+  const id = tenant.id;
+  abbOn.set(id, false);
+  api("stato", { tenant_id: id }, { fn: FN_ABB, method: "GET", quiet: true })
+    .then((r) => { abbOn.set(id, r.enabled === true); if (tenant?.id === id) show(abbOn.get(id)); })
+    .catch(() => {});   // funzione non pubblicata o non raggiungibile: tutto resta spento
+}
+const STATO_DISDETTA = { received: ["Ricevuta", ""], in_progress: ["In lavorazione", "rete"], sent: ["Inviata all'operatore", "rete"], succeeded: ["Riuscita", "closed"], failed: ["Non riuscita", "bad"], to_review: ["Da valutare", "exception"] };
+const chipDisdetta = (st) => { const x = STATO_DISDETTA[st] ?? [st, ""]; return `<span class="chip ${x[1] || "imported"}">${esc(x[0])}</span>`; };
+const APERTA = ["received", "in_progress", "sent", "to_review"];
+const TIPO_SERVIZIO = { fissa: "Linea fissa e internet", mobile: "Telefono mobile", paytv: "Pay TV", digitale: "Servizio digitale (app, streaming)", altro: "Altro" };
+const CADENZA = { settimanale: ["a settimana", "Settimanale"], mensile: ["al mese", "Mensile"], trimestrale: ["ogni tre mesi", "Trimestrale"], annuale: ["all'anno", "Annuale"] };
+const INTERMEDIARIO = {
+  Apple: "Addebito di Apple: può essere iCloud o un'app pagata con l'ID Apple. L'elenco è sul telefono, in Impostazioni › il tuo nome › Abbonamenti.",
+  "Google Play": "Addebito di Google Play: un'app o un servizio pagato con l'account Google. L'elenco è nel Play Store › Pagamenti e abbonamenti.",
+  PayPal: "Addebito di PayPal: chi incassa davvero lo vedi nel tuo conto PayPal › Pagamenti automatici.",
+};
+async function viewAbbonamenti() {
+  main.innerHTML = `<div class="card"><h1>I tuoi abbonamenti</h1><div id="ab"><p class="hint">Cerco gli addebiti che tornano…</p></div></div>`;
+  const r = await api("elenco", { tenant_id: tenant.id }, { fn: FN_ABB, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
+  if (r.error) { $("#ab").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  if (!r.enabled) { location.replace("#/spese"); return; }
+  abbData = { tenant: tenant.id, ...r };
+  const subs = r.subscriptions ?? [], act = subs.filter((s) => s.active), old = subs.filter((s) => !s.active);
+  const collega = `<p class="lead">Collega la tua banca: Gatebill legge i movimenti e trova da sola gli abbonamenti che paghi, con quanto ti costano all'anno.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis, e la scolleghi quando vuoi.</p>`;
+  if (!act.length) {
+    $("#ab").innerHTML = !r.connected ? collega
+      : `<p class="hint">Nei movimenti degli ultimi 13 mesi non c'è nessun addebito che torna con regolarità. Un abbonamento mensile si vede dal terzo addebito.</p>`;
+    return;
+  }
+  const t = (r.totals ?? [])[0] ?? { monthly: 0, annual: 0, currency: "EUR", count: 0 };
+  const item = (s) => {
+    const c = CADENZA[s.cadence] ?? [s.cadence, s.cadence];
+    const note = s.intermediary ? INTERMEDIARIO[s.intermediary] ?? "" : "";
+    const meta = [`${c[1]}`, `ultimo addebito ${dmy(s.last_date)}`, s.active ? `prossimo verso il ${dmy(s.next_date)}` : "", `visto ${s.count} ${s.count === 1 ? "volta" : "volte"}`].filter(Boolean).join(" · ");
+    return `<li><span class="who"><b>${esc(s.name)}</b>${s.intermediary ? ` <span class="chip rete">intermediario</span>` : ""}
+      <span class="sub">${esc(meta)}</span>
+      ${s.intermediary ? `<span class="sub">Sull'estratto: ${esc(s.descriptor)}. ${esc(note)}</span>` : ""}
+      ${s.price_rise ? `<span class="sub" style="color:var(--warn)"><b>È aumentato: da ${eur(s.price_rise.from, s.currency)} a ${eur(s.price_rise.to, s.currency)}, dal ${dmy(s.price_rise.since)}</b> (+${String(s.price_rise.pct).replace(".", ",")}%)</span>
+        ${s.rise_note ? `<details><summary class="hint">Posso disdire senza pagare?</summary><span class="sub">${esc(s.rise_note.text)}</span></details>` : ""}`
+        : s.price_change ? `<span class="sub">Il prezzo è cambiato: da ${eur(s.price_change.from, s.currency)} a ${eur(s.price_change.to, s.currency)}</span>` : ""}
+      ${(s.duplicates ?? []).map((d) => `<span class="sub" style="color:var(--bad, #c0392b)"><b>Addebitato due volte:</b> ${eur(d.amount, s.currency)} il ${dmy(d.original_date)} e di nuovo il ${dmy(d.date)}, fuori dalla sua cadenza. ${d.direct_debit ? "È un addebito diretto: puoi chiedere il rimborso alla banca (vedi «Addebiti diretti» qui sotto)." : "Chiedi il rimborso all'esercente; se non risponde, contesta l'addebito con la tua banca."}</span>`).join("")}</span>
+      <span class="cost"><b>${eur(s.amount, s.currency)}</b> ${esc(c[0])}<small>${eur(s.annual_cost, s.currency)} all'anno</small></span>
+      ${!s.active ? "" : s.request && APERTA.includes(s.request.status) ? `<a href="#/disdette" title="Le mie disdette">${chipDisdetta(s.request.status)}</a>` : `<a class="btn" href="#/disdici/${encodeURIComponent(s.key)}">Disdici</a>`}</li>`;
+  };
+  $("#ab").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(t.monthly, t.currency)}</b><small>Al mese</small></div><div class="tile warn"><b>${eur(t.annual, t.currency)}</b><small>All'anno</small></div><div class="tile"><b>${t.count}</b><small>${t.count === 1 ? "Abbonamento" : "Abbonamenti"}</small></div></div>
+    <ul class="abb">${act.map(item).join("")}</ul>
+    ${old.length ? `<details style="margin-top:12px"><summary class="hint">Non più addebitati (${old.length})</summary><ul class="abb">${old.map(item).join("")}</ul></details>` : ""}
+    ${viewAddebitiDiretti(r.direct_debits ?? [])}
+    <p class="hint" style="margin-top:14px">Li troviamo dai movimenti degli ultimi 13 mesi: stesso esercente, importo simile, ogni settimana, mese, trimestre o anno. Il prossimo rinnovo è una stima. «Disdici» prepara la richiesta con questi dati: telefono, internet e pay TV li disdiciamo noi, quando l'operatore accetta la disdetta inviata da noi; per i servizi digitali ti diciamo come si fa dal tuo account. <a href="#/disdette">Le mie disdette</a></p>
+    ${!r.connected ? `<p class="hint">La banca non è collegata: questi vengono dagli estratti caricati. <a href="#/impostazioni">Collegala</a> per tenerli aggiornati da soli.</p>` : ""}`;
+}
+
+// Gli addebiti diretti SEPA, per creditore. «Non lo riconosco» mostra come chiedere il rimborso alla banca e la
+// lettera già scritta (dal server, refundLetter in _shared/subscriptions.ts): la persona la copia e la manda lei.
+// Non si salva niente: chi ha premuto «Non lo riconosco» non resta segnato. Le carte non sono qui.
+function viewAddebitiDiretti(list) {
+  if (!list.length) return "";
+  const riga = (d, i) => {
+    const recent = d.charges.filter((c) => c.within_8w), old = d.charges.filter((c) => !c.within_8w);
+    const voci = d.charges.map((c) => `${dmy(c.date)} ${eur(c.amount, c.currency)}`).join(" · ");
+    return `<li style="display:block"><span class="who"><b>${esc(d.name)}</b>${d.kind === "b2b" ? ` <span class="chip exception">B2B</span>` : ""}
+        <span class="sub">${d.charges.length} ${d.charges.length === 1 ? "addebito" : "addebiti"} negli ultimi 13 mesi, ultimo il ${dmy(d.last_date)} · ${eur(d.total, d.currency)} in tutto</span></span>
+      <details data-dd="${i}" style="margin-top:6px"><summary><span class="btn">Non lo riconosco</span></summary>
+        <div class="msg info" style="margin-top:8px;line-height:1.5">
+          ${d.kind === "core" && recent.length ? `<p style="margin:0 0 6px"><b>Rimborso senza dover dare motivi.</b> Per gli addebiti diretti SEPA la banca ti rimborsa se lo chiedi entro 8 settimane dall'addebito, entro 10 giornate operative, e non può rifiutare (D.Lgs. 11/2010, artt. 13 comma 3-bis e 14). Vale per: ${recent.map((c) => `${dmy(c.date)} (${eur(c.amount, c.currency)}), entro il ${dmy(c.refund_8w_by)}`).join("; ")}.</p>` : ""}
+          ${d.kind === "b2b" ? `<p style="margin:0 0 6px"><b>Attenzione:</b> sembra un addebito B2B, lo schema per le imprese: lì il rimborso delle 8 settimane di solito non c'è (art. 13 comma 4 del D.Lgs. 11/2010). Resta la contestazione per addebito non autorizzato.</p>` : ""}
+          <p style="margin:0 0 6px"><b>Se non hai mai firmato il mandato</b> l'addebito non è autorizzato: lo contesti alla banca senza indugio e comunque entro 13 mesi dall'addebito, e la banca rimborsa entro la giornata operativa successiva (artt. 9 e 11)${old.length ? `. Per gli addebiti più vecchi: ${old.map((c) => `${dmy(c.date)} entro il ${dmy(c.report_by)}`).join("; ")}` : ""}.</p>
+          <p style="margin:0">Se invece il mandato l'avevi firmato tu, il rimborso delle 8 settimane ti spetta lo stesso, ma quello che devi al creditore resta da pagare.</p></div>
+        <label>Richiesta da mandare alla tua banca (filiale, PEC o messaggi dell'area clienti)</label>
+        <textarea readonly rows="12" style="width:100%;font-size:13px" id="ddLet${i}">${esc(d.letter)}</textarea>
+        <p class="hint">Aggiungi l'IBAN del conto e firma. Gatebill non la manda: la mandi tu. Addebiti: ${esc(voci)}.</p>
+        <div class="row"><button class="primary" data-copy="${i}">Copia il testo</button></div>
+      </details></li>`;
+  };
+  setTimeout(() => document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    const t = document.getElementById("ddLet" + b.dataset.copy);
+    try { await navigator.clipboard.writeText(t.value); toast("Testo copiato"); } catch { t.select(); toast("Seleziona il testo e copialo"); }
+  }), 0);
+  return `<h2 style="margin-top:22px">Addebiti diretti</h2>
+    <p class="hint">Sono gli addebiti SEPA che un creditore preleva dal tuo conto con un mandato (bollette, telefono, rate). Se ne vedi uno che non riconosci, puoi chiederne il rimborso alla banca: Gatebill ti prepara la richiesta. I pagamenti con carta non sono qui: per quelli si blocca la carta e si contesta con la banca che l'ha emessa.</p>
+    <ul class="abb">${list.map(riga).join("")}</ul>`;
+}
+
+// La richiesta di disdetta già compilata: la persona aggiunge solo ciò che manca. Niente email in questo giro.
+async function viewDisdici(key) {
+  main.innerHTML = `<div class="card" style="max-width:640px"><h1>Disdici</h1><div id="dd"><p class="hint">Laddar…</p></div></div>`;
+  if (!abbData || abbData.tenant !== tenant.id) {
+    const r = await api("elenco", { tenant_id: tenant.id }, { fn: FN_ABB, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
+    if (r.error) { $("#dd").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+    if (!r.enabled) { location.replace("#/spese"); return; }
+    abbData = { tenant: tenant.id, ...r };
+  }
+  const s = (abbData.subscriptions ?? []).find((x) => x.key === key);
+  if (!s) { $("#dd").innerHTML = `<p class="hint">Questo abbonamento non compare più nei movimenti. <a href="#/abbonamenti">Torna agli abbonamenti</a></p>`; return; }
+  if (s.request && APERTA.includes(s.request.status)) { $("#dd").innerHTML = `<p>Hai già chiesto la disdetta di <b>${esc(s.name)}</b> il ${dmy(s.request.created_at)}: ${chipDisdetta(s.request.status)}</p><p><a href="#/disdette">Le mie disdette</a></p>`; return; }
+  const c = CADENZA[s.cadence] ?? [s.cadence, s.cadence];
+  $("#dd").closest(".card").querySelector("h1").textContent = `Disdici ${s.name}`;
+  $("#dd").innerHTML = `<p class="hint">Questi dati li prende Gatebill dai tuoi movimenti.</p>
+    <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 14px">
+      <dt class="hint">Esercente</dt><dd style="margin:0"><b>${esc(s.name)}</b>${s.intermediary ? ` <span class="chip rete">intermediario</span>` : ""}</dd>
+      <dt class="hint">Importo</dt><dd style="margin:0">${eur(s.amount, s.currency)} ${esc(c[0])} · ${eur(s.annual_cost, s.currency)} all'anno</dd>
+      <dt class="hint">Ultimo addebito</dt><dd style="margin:0">${dmy(s.last_date)} · visto ${s.count} volte</dd>
+      ${s.account ? `<dt class="hint">Conto</dt><dd style="margin:0">${esc(s.account)}</dd>` : ""}
+      <dt class="hint">Sull'estratto</dt><dd style="margin:0">${esc(s.descriptor)}</dd>
+    </dl>
+    <label>Che servizio è</label><select id="ddType">${Object.entries(TIPO_SERVIZIO).map(([k, v]) => `<option value="${k}"${k === s.service_type ? " selected" : ""}>${v}</option>`).join("")}</select>
+    <div id="ddBody"></div>`;
+  const PERIODO_FW = { fino: "Fino al 13/03/2022", dopo: "Dopo il 13/03/2022", non_so: "Non lo so" };
+  const draw = () => {
+    const t = $("#ddType").value, op = ["fissa", "mobile", "paytv"].includes(t);
+    const fw = op && s.operator === "fastweb", il = op && s.operator === "iliad";
+    const per = fw ? ($("#ddPer")?.value ?? "") : "";
+    const self = fw && per && per !== "fino";   // Fastweb dopo il 13/03/2022 o data che non si sa: la disdetta la fa il cliente
+    const how = self ? (per === "non_so" ? "Se non sai quando l'hai fatto, segui questa strada: vale per tutti i contratti Fastweb, vecchi e nuovi. " : "") + (s.operator_note ?? "") : s.how_to ?? (t === "digitale" ? "Si disdice dal sito o dall'app del servizio, nella pagina del tuo account (di solito «Abbonamento»)." : "Non è telefono, internet o pay TV: controlliamo il contratto e ti diciamo se e come possiamo aiutarti, prima di fare qualunque cosa.");
+    const canale = il ? "spediamo a Iliad per raccomandata il suo modulo di recesso, firmato da te, con la copia del tuo documento," : "inviamo la disdetta all'operatore per PEC, o per raccomandata se l'operatore non accetta la PEC,";
+    const periodo = fw ? `<label>Quando hai fatto il contratto Fastweb?</label><select id="ddPer"><option value="">Scegli…</option>${Object.entries(PERIODO_FW).map(([k, v]) => `<option value="${k}"${k === per ? " selected" : ""}>${v}</option>`).join("")}</select>
+      <p class="hint">Serve perché Fastweb accetta la disdetta per PEC solo per i contratti fatti fino al 13/03/2022. La data è sul contratto o sulla prima fattura.</p>` : "";
+    const salva = `<div class="msg info" style="margin-top:12px"><b>Come si disdice.</b> ${esc(how ?? "")}</div>
+      <p class="hint">${t === "digitale" ? "Un servizio digitale si disdice dal tuo account: noi non possiamo farlo al tuo posto." : self ? "Per questo contratto la disdetta la chiede il titolare dai canali di Fastweb: noi non possiamo farla al tuo posto." : ""} Se vuoi, salva la richiesta: resta <b>da valutare</b> e ti diciamo se possiamo aiutarti in altro modo. Non ti costa niente e non ti impegna.</p>
+      <label>Anteckning (valfri)</label><textarea id="ddNote" maxlength="500" rows="2" style="width:100%"></textarea>
+      <div class="row" style="margin-top:14px"><button class="primary" id="ddGo">Salva la richiesta</button><a href="#/abbonamenti"><button>Avbryt</button></a></div>`;
+    $("#ddBody").innerHTML = fw && !per ? periodo : !op || self ? periodo + salva : `${periodo}
+      ${il ? `<div class="msg info" style="margin-top:12px">${esc(s.operator_note ?? "")}</div>` : ""}
+      <label>Numero di linea o codice cliente</label><input type="text" id="ddLine" maxlength="64" style="width:100%" placeholder="${t === "mobile" ? "es. 333 1234567" : "es. il codice cliente sulla fattura"}" autocomplete="off">
+      ${t === "fissa" ? `<label>Indirizzo dove è attiva la linea</label><input type="text" id="ddAddr" maxlength="200" style="width:100%" placeholder="via, numero, CAP, comune" autocomplete="street-address">` : ""}
+      <label>Anteckning (valfri)</label><textarea id="ddNote" maxlength="500" rows="2" style="width:100%"></textarea>
+      <div class="card" style="background:var(--warn-bg);border-color:var(--warn);margin-top:14px;font-size:13.5px;line-height:1.5">
+        <b>BOZZA: condizioni da approvare.</b> Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. Dopo la richiesta ti mandiamo la delega da firmare; ${canale} e ti teniamo aggiornato qui. Si pagano 19 €, IVA inclusa, solo a disdetta riuscita; eventuali costi di disattivazione li chiede l'operatore. La richiesta non ti impegna: il contratto nasce solo con la delega firmata.</div>
+      <div class="row" style="margin-top:14px"><button class="primary" id="ddGo">Chiedi la disdetta</button><a href="#/abbonamenti"><button>Avbryt</button></a></div>`;
+    if ($("#ddPer")) $("#ddPer").onchange = draw;
+    if (!$("#ddGo")) return;
+    $("#ddGo").onclick = async () => {
+      const line = $("#ddLine")?.value.trim() ?? "", addr = $("#ddAddr")?.value.trim() ?? "";
+      if (op && !self && !line) return toast("Scrivi il numero di linea o il codice cliente");
+      if (t === "fissa" && !self && !addr) return toast("Scrivi l'indirizzo dove è attiva la linea");
+      $("#ddGo").disabled = true;
+      const r = await api("disdetta", { tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: line, activation_address: addr, note: $("#ddNote").value.trim() }, { fn: FN_ABB, quiet: true });
+      if (r.error) { $("#ddGo").disabled = false; return toast(r.error); }
+      abbData = null;
+      toast(r.already ? "Avevi già chiesto questa disdetta" : r.request?.status === "to_review" ? "Richiesta salvata: da valutare" : "Richiesta di disdetta ricevuta");
+      location.hash = "#/disdette";
+    };
+  };
+  $("#ddType").onchange = draw;
+  draw();
+}
+
+async function viewDisdette() {
+  main.innerHTML = `<div class="card"><h1>Le mie disdette</h1><div id="dl"><p class="hint">Laddar…</p></div></div>`;
+  const r = await api("disdette", { tenant_id: tenant.id }, { fn: FN_ABB, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
+  if (r.error) { $("#dl").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  if (!r.enabled) { location.replace("#/spese"); return; }
+  const list = r.requests ?? [];
+  if (!list.length) { $("#dl").innerHTML = `<p class="hint">Nessuna richiesta di disdetta. Le chiedi da <a href="#/abbonamenti">I tuoi abbonamenti</a>, con «Disdici» accanto alla voce.</p>`; return; }
+  $("#dl").innerHTML = `<ul class="abb">${list.map((d) => `<li><span class="who"><b>${esc(d.merchant_name)}</b> ${chipDisdetta(d.status)}
+      <span class="sub">${esc(TIPO_SERVIZIO[d.service_type] ?? d.service_type)} · chiesta il ${dmy(d.created_at)}${d.updated_at && d.updated_at.slice(0, 10) !== d.created_at.slice(0, 10) ? ` · aggiornata il ${dmy(d.updated_at)}` : ""}</span>
+      ${d.line_or_customer ? `<span class="sub">Linea o codice cliente: ${esc(d.line_or_customer)}${d.activation_address ? ` · ${esc(d.activation_address)}` : ""}</span>` : ""}
+      ${d.status_note ? `<span class="sub">${esc(d.status_note)}</span>` : ""}</span>
+      <span class="cost">${d.amount != null ? `<b>${eur(d.amount, d.currency)}</b> ${esc((CADENZA[d.cadence] ?? [""])[0])}` : ""}</span></li>`).join("")}</ul>
+    <p class="hint" style="margin-top:12px">Ricevuta: l'abbiamo presa in carico. In lavorazione: prepariamo la disdetta. Inviata: è partita verso l'operatore. Da valutare: è un servizio digitale, un contratto diverso da telefono, internet e pay TV o un contratto che l'operatore fa disdire solo al titolare (come Fastweb dopo il 13/03/2022), e ti diciamo noi se possiamo aiutarti.</p>`;
+}
+
 async function viewDocs() {
   main.innerHTML = `<div class="card"><h1>Underlag</h1><p class="hint">Laddar…</p></div>`;
   const { data, error } = await sb.from("documents").select("id, kind, number, doc_date, supplier_name, gross_amount, currency, raw").eq("tenant_id", tenant.id).order("doc_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
@@ -1755,10 +1989,15 @@ async function route() {
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
   document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
+  abbFlag();   // «Abbonamenti»: solo privati, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
   // Un privato non ha mese, eccezioni e import: la sua casa sono le spese (con la banca collegata) e i documenti.
+  if (tenant?.kind === "person" && h.startsWith("#/abbonamenti")) return viewAbbonamenti();
+  const dis = /^#\/disdici\/(.+)$/.exec(h);
+  if (tenant?.kind === "person" && dis) return viewDisdici(decodeURIComponent(dis[1]));
+  if (tenant?.kind === "person" && h.startsWith("#/disdette")) return viewDisdette();
   if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
   if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni|banca)/.test(h)) return viewSpese();
   if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; }).catch(() => {}); }
@@ -1779,6 +2018,7 @@ async function route() {
   if (h.startsWith("#/importa")) return viewImport();
   if (h.startsWith("#/metriche")) return viewMetrics();
   if (h.startsWith("#/impostazioni")) return viewSettings();
+  if (h.startsWith("#/collega-sdi")) return viewSdiSetup();
   if (h.startsWith("#/revolut")) return viewRevolutReturn();
   if (h.startsWith("#/banca")) return viewBankReturn();
   return viewMonth();
@@ -1804,7 +2044,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612081114-39bab0";
+const BUILD = "202612181903-a5d2e8";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
