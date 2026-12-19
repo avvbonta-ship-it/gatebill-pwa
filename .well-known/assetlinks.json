@@ -1,8 +1,16 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "it.gatebill.app",
-    "sha256_cert_fingerprints": ["49:F5:9B:B6:2E:93:AC:76:04:A6:08:ED:01:B1:01:4C:67:50:ED:2C:D5:DD:D2:08:F5:B5:EC:5D:CC:99:BD:AD"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "it.gatebill.app",
+      "sha256_cert_fingerprints": [
+        "28:CC:5E:20:0A:AD:B9:3F:DC:13:92:1F:25:FA:6C:40:4F:59:FD:47:2E:10:05:D3:DF:99:C8:E8:C1:91:12:CE",
+        "49:1D:C7:C1:28:01:2C:FB:DE:03:2A:14:74:BD:C0:3F:8F:13:4F:B6:71:1D:56:FE:2C:09:84:6B:8A:04:82:9F",
+        "49:F5:9B:B6:2E:93:AC:76:04:A6:08:ED:01:B1:01:4C:67:50:ED:2C:D5:DD:D2:08:F5:B5:EC:5D:CC:99:BD:AD"
+      ]
+    }
   }
-}]
+]
