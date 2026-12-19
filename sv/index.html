@@ -1419,7 +1419,7 @@ const STATO_DISDETTA = { received: ["Ricevuta", ""], in_progress: ["In lavorazio
 const chipDisdetta = (st) => { const x = STATO_DISDETTA[st] ?? [st, ""]; return `<span class="chip ${x[1] || "imported"}">${esc(x[0])}</span>`; };
 const APERTA = ["received", "in_progress", "sent", "to_review"];
 const AREA = { telefonia: "Telefonia", software: "Software", noleggi: "Noleggi", assicurazioni: "Assicurazioni", energia: "Energia", altro: "Altro" };
-const TIPO_SERVIZIO = { fissa: "Linea fissa e internet", mobile: "Telefono mobile", paytv: "Pay TV", digitale: "Servizio digitale (app, streaming)", altro: "Altro" };
+const TIPO_SERVIZIO = { fissa: "Linea fissa e internet", mobile: "Telefono mobile", paytv: "Pay TV", energia: "Luce e gas", digitale: "Servizio digitale (app, streaming)", altro: "Altro" };
 const CADENZA = { settimanale: ["a settimana", "Settimanale"], mensile: ["al mese", "Mensile"], trimestrale: ["ogni tre mesi", "Trimestrale"], annuale: ["all'anno", "Annuale"] };
 const INTERMEDIARIO = {
   Apple: "Addebito di Apple: può essere iCloud o un'app pagata con l'ID Apple. L'elenco è sul telefono, in Impostazioni › il tuo nome › Abbonamenti.",
@@ -1462,7 +1462,7 @@ async function viewAbbonamenti() {
     ${aree}<ul class="abb">${act.map(item).join("")}</ul>
     ${old.length ? `<details style="margin-top:12px"><summary class="hint">Non più addebitati (${old.length})</summary><ul class="abb">${old.map(item).join("")}</ul></details>` : ""}
     ${viewAddebitiDiretti(r.direct_debits ?? [], co)}
-    ${co ? `<p class="hint" style="margin-top:14px">Li troviamo dai movimenti degli ultimi 13 mesi di tutti i conti e le carte collegati: stesso fornitore, importo simile, ogni settimana, mese, trimestre o anno. Il prossimo rinnovo è una stima; gli importi sono quelli dei vostri movimenti. ${r.only_mine ? "Vedi solo le tue carte: la disdetta la chiede l'amministratore dell'azienda." : `«Disdici» prepara la lettera di recesso a nome della società: la rileggete, la confermate e la inviamo noi per PEC. Energia, noleggi, assicurazioni e servizi digitali hanno contratti con preavvisi e penali loro: li leggiamo prima di inviare. <a href="#/disdette">Disdette</a>`}</p>` : `<p class="hint" style="margin-top:14px">Li troviamo dai movimenti degli ultimi 13 mesi: stesso esercente, importo simile, ogni settimana, mese, trimestre o anno. Il prossimo rinnovo è una stima. «Disdici» prepara la richiesta con questi dati: telefono, internet e pay TV li disdiciamo noi, quando l'operatore accetta la disdetta inviata da noi; per i servizi digitali ti diciamo come si fa dal tuo account. <a href="#/disdette">Le mie disdette</a></p>`}
+    ${co ? `<p class="hint" style="margin-top:14px">Li troviamo dai movimenti degli ultimi 13 mesi di tutti i conti e le carte collegati: stesso fornitore, importo simile, ogni settimana, mese, trimestre o anno. Il prossimo rinnovo è una stima; gli importi sono quelli dei vostri movimenti. ${r.only_mine ? "Vedi solo le tue carte: la disdetta la chiede l'amministratore dell'azienda." : `«Disdici» prepara la lettera di recesso a nome della società: la rileggete, la confermate e per telefonia, internet, luce e gas la inviamo subito per PEC. Noleggi, assicurazioni e servizi digitali hanno contratti con preavvisi e penali loro: li leggiamo prima di inviare. <a href="#/disdette">Disdette</a>`}</p>` : `<p class="hint" style="margin-top:14px">Li troviamo dai movimenti degli ultimi 13 mesi: stesso esercente, importo simile, ogni settimana, mese, trimestre o anno. Il prossimo rinnovo è una stima. «Disdici» prepara la richiesta con questi dati: telefono, internet e pay TV li disdiciamo noi, quando l'operatore accetta la disdetta inviata da noi; per i servizi digitali ti diciamo come si fa dal tuo account. <a href="#/disdette">Le mie disdette</a></p>`}
     ${!r.connected ? `<p class="hint">La banca non è collegata: questi vengono dagli estratti caricati. <a href="#/impostazioni">Collegala</a> per tenerli aggiornati da soli.</p>` : ""}`;
 }
 
@@ -1526,7 +1526,7 @@ async function viewDisdici(key) {
   const PERIODO_FW = { fino: "Fino al 13/03/2022", dopo: "Dopo il 13/03/2022", non_so: "Non lo so" };
   if (co && !abbData.can_cancel) { $("#dd").innerHTML = `<p class="hint">La disdetta la chiede l'amministratore dell'azienda.</p>`; return; }
   const draw = () => {
-    const t = $("#ddType").value, op = ["fissa", "mobile", "paytv"].includes(t);
+    const t = $("#ddType").value, en = co && t === "energia", op = ["fissa", "mobile", "paytv"].includes(t) || en;
     const fw = op && s.operator === "fastweb", il = op && s.operator === "iliad";
     const per = fw ? ($("#ddPer")?.value ?? "") : "";
     const self = fw && per && per !== "fino";   // Fastweb dopo il 13/03/2022 o data che non si sa: la disdetta la fa il cliente
@@ -1540,18 +1540,21 @@ async function viewDisdici(key) {
       <div class="row" style="margin-top:14px"><button class="primary" id="ddGo">Salva la richiesta</button><a href="#/abbonamenti"><button>Avbryt</button></a></div>`;
     $("#ddBody").innerHTML = fw && !per ? periodo : !op || self ? periodo + salva : `${periodo}
       ${il ? `<div class="msg info" style="margin-top:12px">${esc(s.operator_note ?? "")}</div>` : ""}
-      <label>Numero di linea o codice cliente</label><input type="text" id="ddLine" maxlength="64" style="width:100%" placeholder="${t === "mobile" ? "es. 333 1234567" : "es. il codice cliente sulla fattura"}" autocomplete="off">
+      ${en ? `<div class="msg info" style="margin-top:12px"><b>Volete solo cambiare fornitore?</b> Allora non serve disdire: firmate con il nuovo fornitore e il recesso dal vecchio lo fa lui (regola ARERA, delibera 783/2017). La disdetta qui sotto chiude la fornitura e fa disattivare il contatore, ad esempio quando lasciate una sede.</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ddCess"> Vogliamo chiudere la fornitura e far disattivare il contatore</label>` : ""}
+      <label>${en ? "Codice POD (luce) o PDR (gas)" : "Numero di linea o codice cliente"}</label><input type="text" id="ddLine" maxlength="64" style="width:100%" placeholder="${en ? "è in bolletta, es. IT001E12345678" : t === "mobile" ? "es. 333 1234567" : "es. il codice cliente sulla fattura"}" autocomplete="off">
+      ${en ? `<label>Indirizzo della fornitura</label><input type="text" id="ddAddr" maxlength="200" style="width:100%" placeholder="via, numero, CAP, comune" autocomplete="street-address">` : ""}
       ${t === "fissa" ? `<label>Indirizzo dove è attiva la linea</label><input type="text" id="ddAddr" maxlength="200" style="width:100%" placeholder="via, numero, CAP, comune" autocomplete="street-address">` : ""}
       <label>Anteckning (valfri)</label><textarea id="ddNote" maxlength="500" rows="2" style="width:100%"></textarea>
       ${co ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn);margin-top:14px;font-size:13.5px;line-height:1.5">
-        <b>BOZZA: condizioni da approvare.</b> Incluso nel piano Pro, senza costi a disdetta. Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. La delega alle disdette la firma una volta il legale rappresentante; ogni disdetta la conferma un amministratore. ${il ? "Spediamo a Iliad per raccomandata il suo modulo di recesso, firmato dal legale rappresentante," : "Inviamo la lettera all'operatore per PEC, o per raccomandata se l'operatore non accetta la PEC,"} e vi teniamo aggiornati qui. Eventuali costi di disattivazione li chiede l'operatore.</div>
+        <b>BOZZA: condizioni da approvare.</b> Incluso nel piano Pro, senza costi a disdetta. Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. La delega alle disdette la accetta una volta, con un clic, chi rappresenta la società; ogni disdetta la conferma un amministratore. ${il ? "Spediamo a Iliad per raccomandata il suo modulo di recesso, firmato dal legale rappresentante," : "Inviamo la lettera all'operatore per PEC, o per raccomandata se l'operatore non accetta la PEC,"} e vi teniamo aggiornati qui. Eventuali costi di disattivazione li chiede l'operatore.</div>
       <div id="ddLetter"></div>
       <div class="row" style="margin-top:14px"><button class="primary" id="ddPrev">Prepara la lettera di recesso</button><a href="#/abbonamenti"><button>Avbryt</button></a></div>` : `<div class="card" style="background:var(--warn-bg);border-color:var(--warn);margin-top:14px;font-size:13.5px;line-height:1.5">
         <b>BOZZA: condizioni da approvare.</b> Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. Dopo la richiesta ti mandiamo la delega da firmare; ${canale} e ti teniamo aggiornato qui. Si pagano 19 €, IVA inclusa, solo a disdetta riuscita; eventuali costi di disattivazione li chiede l'operatore. La richiesta non ti impegna: il contratto nasce solo con la delega firmata.</div>
       <div class="row" style="margin-top:14px"><button class="primary" id="ddGo">Chiedi la disdetta</button><a href="#/abbonamenti"><button>Avbryt</button></a></div>`}`;
     if ($("#ddPer")) $("#ddPer").onchange = draw;
     const body = () => ({ tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "" });
-    const check = (b) => (op && !self && !b.line_or_customer ? "Scrivi il numero di linea o il codice cliente" : t === "fissa" && !self && !b.activation_address ? "Scrivi l'indirizzo dove è attiva la linea" : null);
+    const check = (b) => (en && !$("#ddCess")?.checked ? "Spuntate la casella: la disdetta dell'energia chiude la fornitura" : op && !self && !b.line_or_customer ? (en ? "Scrivi il codice POD o PDR" : "Scrivi il numero di linea o il codice cliente") : (t === "fissa" || en) && !self && !b.activation_address ? (en ? "Scrivi l'indirizzo della fornitura" : "Scrivi l'indirizzo dove è attiva la linea") : null);
     // Aziende: prima la lettera di recesso a nome della società, poi la conferma dell'amministratore.
     if ($("#ddPrev")) $("#ddPrev").onclick = async () => {
       const b = body(), bad = check(b);
@@ -1563,24 +1566,51 @@ async function viewDisdici(key) {
       $("#ddLetter").innerHTML = `<label style="margin-top:14px">La lettera che inviamo a nome di ${esc(tenant.name)}</label>
         <textarea readonly rows="16" style="width:100%;font-size:13px">${esc(r.letter)}</textarea>
         ${r.status === "to_review" ? `<p class="hint">Questo contratto lo leggiamo prima di inviare: preavviso e penali dipendono dal contratto. Vi scriviamo prima di mandare la lettera.</p>` : ""}
-        <div class="row" style="margin-top:10px"><button class="primary" id="ddGo">Confermo, inviate la disdetta</button></div>`;
+        ${r.via_pec ? `<label>PEC del fornitore</label><input type="email" id="ddTo" maxlength="200" style="width:100%" value="${esc(r.recipient ?? "")}" placeholder="${en ? "è in bolletta, es. nomefornitore@pec.it" : "è sul contratto o in fattura"}">
+          <p class="hint">${r.recipient ? "L'indirizzo per il recesso indicato dal fornitore. Se sul vostro contratto ce n'è un altro, scrivete quello." : "Non conosciamo la PEC di questo fornitore: la trovate in bolletta o sul contratto."} La lettera parte dalla casella PEC di Gatebill, con la delega in allegato.</p>
+          <div id="ddDelega"></div>` : ""}
+        <div class="row" style="margin-top:10px"><button class="primary" id="ddGo">${r.via_pec ? "Confermo, inviate la disdetta per PEC" : "Confermo, inviate la disdetta"}</button></div>`;
       $("#ddPrev").hidden = true;
+      if (r.via_pec && !r.delega) drawDelega();
       bindGo(true);
     };
     if ($("#ddGo")) bindGo(co);
+  };
+  // La delega alle disdette: si accetta una volta, con un clic, da chi rappresenta la società.
+  const drawDelega = async () => {
+    const box = $("#ddDelega"); if (!box) return;
+    const d = await api("delega", { tenant_id: tenant.id }, { fn: FN_ABB, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
+    if (d.error) { box.innerHTML = `<div class="msg err">${esc(d.error)}</div>`; return; }
+    if (d.accepted) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="card" style="margin-top:12px;font-size:13.5px;line-height:1.5"><b>Prima volta: la delega a Gatebill.</b> Serve una volta sola: autorizza Gatebill a mandare le disdette che confermate, a nome della società.
+      <details style="margin:6px 0"><summary class="hint">Leggi la delega</summary><textarea readonly rows="14" style="width:100%;font-size:12.5px">${esc(d.text)}</textarea></details>
+      <label>Nome e cognome</label><input type="text" id="dgName" maxlength="120" style="width:100%" autocomplete="name">
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="dgOk"> <span>Sono il legale rappresentante di ${esc(tenant.name)} o ho i poteri per rappresentarla, e accetto la delega.</span></label>
+      <div class="row" style="margin-top:8px"><button id="dgGo">Accetto la delega</button></div></div>`;
+    $("#dgGo").onclick = async () => {
+      const name = $("#dgName").value.trim();
+      if (name.length < 3) return toast("Scrivi nome e cognome");
+      if (!$("#dgOk").checked) return toast("Spunta la casella per accettare la delega");
+      $("#dgGo").disabled = true;
+      const r = await api("delega", { tenant_id: tenant.id, name, confirm: true }, { fn: FN_ABB, quiet: true });
+      if (r.error) { $("#dgGo").disabled = false; return toast(r.error); }
+      box.innerHTML = `<div class="msg ok" style="margin-top:12px">Delega accettata da ${esc(r.accepted.name)}. Ora potete inviare la disdetta.</div>`;
+    };
   };
   const bindGo = (confirm) => {
     const t = $("#ddType").value, op = ["fissa", "mobile", "paytv"].includes(t);
     const per = $("#ddPer")?.value ?? "", self = op && s.operator === "fastweb" && per && per !== "fino";
     $("#ddGo").onclick = async () => {
-      const b = { tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "", ...(confirm ? { confirm: true } : {}) };
-      if (op && !self && !b.line_or_customer) return toast("Scrivi il numero di linea o il codice cliente");
-      if (t === "fissa" && !self && !b.activation_address) return toast("Scrivi l'indirizzo dove è attiva la linea");
+      const en = co && t === "energia";
+      const b = { tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "", ...(confirm ? { confirm: true } : {}), ...($("#ddTo") ? { recipient: $("#ddTo").value.trim() } : {}), ...(en ? { cessazione: !!$("#ddCess")?.checked } : {}) };
+      if ((op || en) && !self && !b.line_or_customer) return toast(en ? "Scrivi il codice POD o PDR" : "Scrivi il numero di linea o il codice cliente");
+      if ((t === "fissa" || en) && !self && !b.activation_address) return toast(en ? "Scrivi l'indirizzo della fornitura" : "Scrivi l'indirizzo dove è attiva la linea");
+      if ($("#ddTo") && !b.recipient) return toast("Scrivi la PEC del fornitore");
       $("#ddGo").disabled = true;
       const r = await api("disdetta", b, { fn: FN_ABB, quiet: true });
-      if (r.error) { $("#ddGo").disabled = false; return toast(r.error); }
+      if (r.error) { $("#ddGo").disabled = false; if (r.need_delega) drawDelega(); return toast(r.error); }
       abbData = null;
-      toast(r.already ? "Avevi già chiesto questa disdetta" : r.request?.status === "to_review" ? "Richiesta salvata: da valutare" : "Richiesta di disdetta ricevuta");
+      toast(r.already ? "Avevi già chiesto questa disdetta" : r.request?.status === "sent" ? "Disdetta inviata per PEC" : r.request?.send_error ? "Richiesta salvata: l'invio per PEC non è riuscito, lo riproviamo" : r.request?.status === "to_review" ? "Richiesta salvata: da valutare" : "Richiesta di disdetta ricevuta");
       location.hash = "#/disdette";
     };
   };
@@ -1599,9 +1629,17 @@ async function viewDisdette() {
       <span class="sub">${esc(TIPO_SERVIZIO[d.service_type] ?? d.service_type)} · chiesta il ${dmy(d.created_at)}${d.updated_at && d.updated_at.slice(0, 10) !== d.created_at.slice(0, 10) ? ` · aggiornata il ${dmy(d.updated_at)}` : ""}</span>
       ${d.line_or_customer ? `<span class="sub">Linea o codice cliente: ${esc(d.line_or_customer)}${d.activation_address ? ` · ${esc(d.activation_address)}` : ""}</span>` : ""}
       ${d.status_note ? `<span class="sub">${esc(d.status_note)}</span>` : ""}
+      ${d.send_error && d.status === "received" ? `<span class="sub"><button data-reinvia="${esc(d.id)}">Riprova l'invio</button></span>` : ""}
       ${d.letter ? `<details><summary class="hint">La lettera confermata il ${dmy(d.confirmed_at)}</summary><textarea readonly rows="12" style="width:100%;font-size:13px">${esc(d.letter)}</textarea></details>` : ""}</span>
       <span class="cost">${d.amount != null ? `<b>${eur(d.amount, d.currency)}</b> ${esc((CADENZA[d.cadence] ?? [""])[0])}` : ""}</span></li>`).join("")}</ul>
     <p class="hint" style="margin-top:12px">Ricevuta: l'abbiamo presa in carico. In lavorazione: prepariamo la disdetta. Inviata: è partita verso l'operatore. Da valutare: è un servizio digitale, un contratto diverso da telefono, internet e pay TV o un contratto che l'operatore fa disdire solo al titolare (come Fastweb dopo il 13/03/2022), e ti diciamo noi se possiamo aiutarti.</p>`;
+  document.querySelectorAll("[data-reinvia]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    const r = await api("reinvia", { tenant_id: tenant.id, id: b.dataset.reinvia }, { fn: FN_ABB, quiet: true });
+    if (r.error) { b.disabled = false; return toast(r.error); }
+    toast(r.request?.status === "sent" ? "Disdetta inviata per PEC" : "L'invio non è riuscito di nuovo");
+    viewDisdette();
+  });
 }
 
 async function viewDocs() {
@@ -2116,7 +2154,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612190949-f84e99";
+const BUILD = "202612191047-2652cc";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
