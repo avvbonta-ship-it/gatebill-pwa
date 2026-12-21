@@ -106,6 +106,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/spese" data-pe hidden>Spese</a>
     <a href="#/abbonamenti" id="navAbb" hidden>Abbonamenti</a>
     <a href="#/disdette" id="navDis" hidden>Disdette</a>
+    <a href="#/contestazioni" id="navCont" hidden>Contestazioni</a>
     <a href="#/documenti">Underlag</a>
     <a href="#/tocchi" data-it>Tryck</a>
     <a href="#/importa" data-co>Importera</a>
@@ -130,6 +131,7 @@ const FN_BANCA = `${SUPABASE_URL}/functions/v1/gatebill-banca`; // collega la ba
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
 const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
 const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
+const FN_CONT = `${SUPABASE_URL}/functions/v1/gatebill-contestazioni`; // contestazioni degli addebiti per PEC, dietro l'interruttore della funzione
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
 const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Integritet (IT)</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Villkor (IT)</a>`;
@@ -1380,7 +1382,7 @@ async function viewSpese() {
       : r.kind ? `<span class="hint">non serve un documento</span>`
       : st ? `<span class="hint">${esc((REQ_STATE[st] ?? ["", "In attesa"])[1])}</span>`
       : `<a href="#/pag/${r.id}" class="hint">Ricevuta di pagamento</a>`;
-    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}${(() => { const w = [cardOf(r, last4Of.get(r.id)), accounts > 1 ? r.account?.label : ""].filter(Boolean).join(" · "); return w ? " · " + esc(w) : ""; })()}</span> · ${state}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}${(() => { const w = [cardOf(r, last4Of.get(r.id)), accounts > 1 ? r.account?.label : ""].filter(Boolean).join(" · "); return w ? " · " + esc(w) : ""; })()}</span> · ${state}${contOn.get(tenant.id) && !r.kind ? ` · <a href="#/contesta/${r.id}" class="hint">Contesta</a>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
   }).join("");
   $("#sp").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(total)}</b><small>Speso nel mese</small></div><div class="tile good"><b>${withDoc}/${rows.length}</b><small>Med underlag</small></div></div>
     <ul style="list-style:none;padding:0;margin:12px 0 0">${items}</ul>
@@ -1654,6 +1656,117 @@ async function viewDisdette() {
     toast(r.request?.status === "sent" ? "Disdetta inviata per PEC" : "L'invio non è riuscito di nuovo");
     viewDisdette();
   });
+}
+
+// ------------------------------------------------------------------ contestazioni degli addebiti (privati e aziende)
+// Un addebito che non riconosci o che non è fondato lo contestiamo noi, per PEC: la società di Gatebill scrive
+// all'ufficio reclami della banca e, quando c'entra l'esercente, anche all'esercente (funzione
+// gatebill-contestazioni, lettere in _shared/disputes.ts). Niente procedure nell'app della banca.
+// Dietro un interruttore spento per difetto (app_assets.contestazioni = 'on', o tenants.settings.contestazioni = true).
+const contOn = new Map();   // tenant.id → true/false
+function contFlag() {
+  const el = $("#navCont");
+  if (!tenant) { el.hidden = true; return; }
+  if (contOn.has(tenant.id)) { el.hidden = !contOn.get(tenant.id); return; }
+  el.hidden = true;
+  const id = tenant.id;
+  contOn.set(id, false);
+  api("stato", { tenant_id: id }, { fn: FN_CONT, method: "GET", quiet: true })
+    .then((r) => { contOn.set(id, r.enabled === true); if (tenant?.id === id) el.hidden = !contOn.get(id); })
+    .catch(() => {});   // funzione non pubblicata: tutto resta spento
+}
+const STATO_CONT = { incomplete: ["Da completare", "exception"], ready: ["Pronta per l'invio", ""], sent: ["Inviata per PEC", "rete"], answered: ["La banca ha risposto", "rete"], refunded: ["Rimborsato", "closed"], refused: ["Respinta", "bad"], abf: ["Ricorso all'ABF", "exception"], closed: ["Chiusa", "imported"], failed: ["Invio non riuscito", "bad"] };
+const chipCont = (st) => { const x = STATO_CONT[st] ?? [st, ""]; return `<span class="chip ${x[1] || "imported"}">${esc(x[0])}</span>`; };
+const MOTIVO_CONT = { non_autorizzata: "Non l'ho fatto io", doppio_addebito: "Addebitato due volte", importo_errato: "Importo sbagliato", non_ricevuto: "Non ho ricevuto niente", rimborso_mancato: "Rimborso mai arrivato", dopo_disdetta: "Addebito dopo la disdetta", addebito_diretto: "Addebito diretto non riconosciuto" };
+
+async function viewContestazioni() {
+  main.innerHTML = `<div class="card"><h1>Contestazioni</h1><p class="lead">Un addebito che non riconosci o che non è giusto? Lo contestiamo noi, per PEC, alla tua banca e all'esercente. Tu non devi chiamare nessuno.</p><div id="cl"><p class="hint">Laddar…</p></div></div>
+    <div class="card"><h1>Contesta un addebito</h1><div class="row" style="margin-bottom:8px"><input type="text" id="cq" placeholder="Cerca per esercente" style="flex:1"><button id="cqGo">Cerca</button></div><div id="cc"><p class="hint">Carico gli addebiti…</p></div></div>`;
+  const [r, a] = await Promise.all([
+    api("elenco", { tenant_id: tenant.id }, { fn: FN_CONT, method: "GET", quiet: true }).catch((e) => ({ error: e.message })),
+    api("addebiti", { tenant_id: tenant.id }, { fn: FN_CONT, method: "GET", quiet: true }).catch((e) => ({ error: e.message })),
+  ]);
+  if (r.error) { $("#cl").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  if (!r.enabled) { location.replace(tenant.kind === "person" ? "#/spese" : "#/mese"); return; }
+  const list = r.requests ?? [];
+  $("#cl").innerHTML = !list.length ? `<p class="hint">Nessuna contestazione per ora.</p>` : `<ul class="abb">${list.map((d) => `<li><span class="who"><b>${esc(d.merchant_name)}</b> ${chipCont(d.status)}
+      <span class="sub">${esc(MOTIVO_CONT[d.reason] ?? d.reason)} · addebito del ${dmy(d.charge_date)} · ${esc(d.bank_name ?? "")}</span>
+      <span class="sub">${d.bank_sent_at ? `Inviata alla banca il ${dmy(d.bank_sent_at)}${d.merchant_sent_at ? " e all'esercente" : ""}${d.reply_due && ["sent"].includes(d.status) ? ` · la banca deve rispondere entro il ${dmy(d.reply_due)} circa` : ""}` : `Aperta il ${dmy(d.created_at)}`}</span>
+      ${d.status_note ? `<span class="sub">${esc(d.status_note)}</span>` : ""}
+      ${d.bank_letter ? `<details><summary class="sub">La PEC alla banca</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px">${esc(d.bank_letter)}</pre></details>` : ""}
+      ${d.merchant_letter ? `<details><summary class="sub">La PEC all'esercente${d.merchant_pec ? "" : " (non ne abbiamo la PEC: la manda la segreteria)"}</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px">${esc(d.merchant_letter)}</pre></details>` : ""}</span>
+      <span class="cost"><b>${eur(d.amount, d.currency)}</b></span></li>`).join("")}</ul>`;
+  const draw = (res) => {
+    if (res.error) { $("#cc").innerHTML = `<div class="msg err">${esc(res.error)}</div>`; return; }
+    const ch = res.charges ?? [];
+    $("#cc").innerHTML = !ch.length ? `<p class="hint">Nessun addebito negli ultimi 13 mesi${$("#cq").value ? " con questo nome" : ""}.</p>` : `<ul style="list-style:none;padding:0;margin:0">${ch.map((c) => `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(c.name ?? "")}</b><br><span class="hint">${dmy(c.date)}${c.card_last4 ? " · carta …" + esc(c.card_last4) : ""}${c.account ? " · " + esc(c.account) : ""}</span></span><span style="text-align:right;white-space:nowrap"><b>${eur(c.amount, c.currency)}</b><br>${c.request ? chipCont(c.request.status) : `<a href="#/contesta/${c.id}">Contesta</a>`}</span></li>`).join("")}</ul>`;
+  };
+  draw(a);
+  const search = async () => { $("#cc").innerHTML = `<p class="hint">Cerco…</p>`; draw(await api("addebiti", { tenant_id: tenant.id, q: $("#cq").value.trim() }, { fn: FN_CONT, method: "GET", quiet: true }).catch((e) => ({ error: e.message }))); };
+  $("#cqGo").onclick = search;
+  $("#cq").onkeydown = (e) => { if (e.key === "Enter") search(); };
+}
+
+async function viewContesta(txId) {
+  main.innerHTML = `<div class="card"><h1>Contesta l'addebito</h1><div id="ct"><p class="hint">Laddar…</p></div></div>`;
+  const r = await api("prepara", { tenant_id: tenant.id, transaction_id: txId }, { fn: FN_CONT, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
+  if (r.error) { $("#ct").innerHTML = `<div class="msg err">${esc(r.error)}</div><p><a href="#/contestazioni">Torna alle contestazioni</a></p>`; return; }
+  if (!r.enabled) { location.replace(tenant.kind === "person" ? "#/spese" : "#/mese"); return; }
+  if (r.request) { $("#ct").innerHTML = `<p>Questo addebito lo stiamo già contestando: ${chipCont(r.request.status)}</p><p><a href="#/contestazioni">Le mie contestazioni</a></p>`; return; }
+  const c = r.charge, co = r.holder.is_company;
+  const reasons = r.reasons.map((x) => `<label style="display:block;margin:6px 0"><input type="radio" name="crs" value="${x.key}"> <b>${esc(x.label)}</b><br><span class="hint">${esc(x.hint)}</span></label>`).join("");
+  const banks = r.banks.map((b) => `<option value="${b.key}" ${r.bank?.key === b.key ? "selected" : ""}>${esc(b.name)}</option>`).join("");
+  $("#ct").innerHTML = `
+    <p><b>${esc(c.name ?? "")}</b> · ${eur(c.amount, c.currency)} · ${dmy(c.date)}${c.card_last4 ? " · carta …" + esc(c.card_last4) : ""}<br><span class="hint">Come lo scrive la banca: ${esc(c.descriptor ?? "")}</span></p>
+    <h3 style="margin:14px 0 4px">Cosa è successo?</h3>${reasons}
+    <div id="crx"></div>
+    <label>Raccontalo in due righe</label><textarea id="cFacts" rows="3" placeholder="Es.: ordinato il 3/11, mai consegnato; il venditore non risponde"></textarea>
+    <div id="cDl" class="hint"></div>
+    <h3 style="margin:14px 0 4px">La tua banca</h3>
+    <label>Banca della carta o del conto</label><select id="cBank">${r.bank ? "" : `<option value="">Scegli…</option>`}${banks}<option value="altra">Un'altra banca</option></select>
+    <div id="cOther" hidden><label>Nome della banca</label><input style="width:100%" type="text" id="cBankName"><label>PEC dell'ufficio reclami (se la sai)</label><input style="width:100%" id="cBankPec" type="email" placeholder="reclami@pec.…"><p class="hint">Se non la sai, la cerchiamo noi prima di inviare.</p></div>
+    <label>Ultime 4 cifre della carta</label><input style="width:100%" type="text" id="cL4" inputmode="numeric" maxlength="4" value="${esc(c.card_last4 ?? "")}">
+    <label>IBAN del conto (facoltativo)</label><input style="width:100%" type="text" id="cIban">
+    <h3 style="margin:14px 0 4px">${co ? "L'azienda" : "Tu"}</h3>
+    <label>${co ? "Ragione sociale" : "Nome e cognome"}</label><input style="width:100%" type="text" id="cName" value="${esc(r.holder.name ?? "")}">
+    <label>${co ? "P. IVA o codice fiscale" : "Codice fiscale"}</label><input style="width:100%" type="text" id="cCf" value="${esc(r.holder.cf ?? "")}">
+    ${co ? `<label>Chi firma la delega (nome e cognome)</label><input style="width:100%" type="text" id="cSigner">` : ""}
+    <div class="msg" style="margin-top:14px"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="cDelega"> <span>Delego ${esc(r.prestatore)} a contestare questo addebito in mio nome, per PEC, presso la banca e l'esercente, a chiederne il rimborso e a ricevere le risposte.</span></label>
+      <p class="hint" style="margin:6px 0 0"><b>BOZZA: condizioni e prezzo da approvare.</b> ${r.invio ? "Appena confermi, la PEC parte dalla casella di Gatebill." : "Appena confermi prepariamo le PEC e le inviamo noi dalla casella di Gatebill."} La banca deve risponderci entro 15 giornate operative; se dice di no o non risponde, ti diciamo se conviene il ricorso all'Arbitro Bancario Finanziario.</p></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="cGo">Contesta</button><a href="#/contestazioni"><button>Avbryt</button></a></div>`;
+  const extra = {
+    doppio_addebito: `<label>Data del primo addebito (quello giusto)</label><input style="width:100%" type="date" id="cOrig">`,
+    importo_errato: `<label>Importo concordato (€)</label><input style="width:100%" type="text" id="cAgreed" inputmode="decimal">`,
+    non_ricevuto: `<label>Quando doveva arrivare</label><input style="width:100%" type="date" id="cExp">`,
+    dopo_disdetta: `<label>Quando hai disdetto</label><input style="width:100%" type="date" id="cCanc">`,
+  };
+  const reasonNow = () => document.querySelector('input[name="crs"]:checked')?.value;
+  document.querySelectorAll('input[name="crs"]').forEach((el) => el.onchange = () => {
+    const k = reasonNow(), x = r.reasons.find((y) => y.key === k);
+    $("#crx").innerHTML = extra[k] ?? "";
+    $("#cDl").innerHTML = x ? `Termine: entro il <b>${dmy(x.deadline.by)}</b> (${esc(x.deadline.what)}).${x.deadline.late ? " <b>Potrebbe essere già passato</b>: proviamo lo stesso, ma la banca può rifiutare." : ""}${k === "non_autorizzata" ? " Se la carta è ancora attiva, nella PEC chiediamo anche di bloccarla." : ""}${x.group === "esercente" ? (r.merchant_pec ? " Scriviamo per PEC anche all'esercente." : " Scriviamo anche all'esercente, se troviamo la sua PEC.") : ""}` : "";
+  });
+  $("#cBank").onchange = () => { $("#cOther").hidden = $("#cBank").value !== "altra"; };
+  $("#cGo").onclick = async () => {
+    const k = reasonNow();
+    if (!k) return toast("Scegli cosa è successo");
+    if (!$("#cDelega").checked) return toast("Spunta la delega: senza non possiamo scrivere alla banca al tuo posto");
+    const bk = $("#cBank").value;
+    if (!bk) return toast("Scegli la tua banca");
+    $("#cGo").disabled = true;
+    const v = (id) => $(id)?.value?.trim() || null;
+    const res = await api("contesta", {
+      tenant_id: tenant.id, transaction_id: txId, reason: k, delega: true, facts: v("#cFacts"),
+      original_date: v("#cOrig"), expected_date: v("#cExp"), cancel_date: v("#cCanc"), agreed_amount: v("#cAgreed")?.replace(",", "."),
+      bank_key: bk !== "altra" ? bk : null, bank_name: bk === "altra" ? v("#cBankName") : null, bank_pec: bk === "altra" ? v("#cBankPec") : null,
+      card_last4: v("#cL4"), iban: v("#cIban"), holder_name: v("#cName"), holder_cf: v("#cCf"), signer_name: v("#cSigner"),
+    }, { fn: FN_CONT, quiet: true }).catch((e) => ({ error: e.message }));
+    $("#cGo").disabled = false;
+    if (res.error) return toast(res.error, 6000);
+    const st = res.request?.status;
+    toast(res.already ? "Questo addebito lo stiamo già contestando" : st === "sent" ? "Contestazione inviata per PEC" : st === "incomplete" ? "Contestazione salvata: cerchiamo la PEC della banca e la inviamo" : "Contestazione pronta: la inviamo noi per PEC");
+    location.hash = "#/contestazioni";
+  };
 }
 
 async function viewDocs() {
@@ -2112,9 +2225,13 @@ async function route() {
   document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
   abbFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
+  contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
+  const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
+  if (cst) return viewContesta(cst[1]);
+  if (h.startsWith("#/contestazioni")) return viewContestazioni();
   // Un privato non ha mese, eccezioni e import: la sua casa sono le spese (con la banca collegata) e i documenti.
   // Abbonamenti e disdette: privati, e aziende con il piano Pro (le schermate tornano a casa se la funzione dice enabled:false).
   if (tenant && h.startsWith("#/abbonamenti")) return viewAbbonamenti();
@@ -2168,7 +2285,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612210852-257136";
+const BUILD = "202612211456-7af533";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
