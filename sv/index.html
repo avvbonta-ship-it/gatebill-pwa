@@ -2277,6 +2277,10 @@ function installHint() {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true || /GatebillApp/.test(navigator.userAgent);
   if (standalone) { p.hidden = true; return; }
   const ua = navigator.userAgent;
+  // Dal browser del telefono: il badge ufficiale dello store giusto. In svedese no: l'app degli store è in italiano (e su Google Play solo in Italia).
+  const shop = LANG !== "it" ? null : /iPhone|iPad|iPod/.test(ua) ? ["https://apps.apple.com/it/app/gatebill/id6843134304", "app-store-it.svg", "Scarica su App Store"]
+    : /Android/.test(ua) ? ["https://play.google.com/store/apps/details?id=it.gatebill.app&hl=it", "google-play-it.svg", "Disponibile su Google Play"] : null;
+  if (shop) { how.innerHTML = `<a href="${shop[0]}" style="display:block;margin-top:10px"><img src="${shop[1]}" alt="${shop[2]}" height="44" style="display:block;height:44px;width:auto"></a>`; p.hidden = false; return; }
   if (installPrompt) { how.innerHTML = '<a href="#" id="installNow">lägg till den på hemskärmen</a>.'; p.hidden = false;
     document.getElementById("installNow").onclick = async (ev) => { ev.preventDefault(); installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; p.hidden = true; }; return; }
   if (/iPhone|iPad|iPod/.test(ua)) { how.textContent = "i Safari trycker du på Dela och sedan ”Lägg till på hemskärmen”."; p.hidden = false; return; }
@@ -2285,7 +2289,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612211456-7af533";
+const BUILD = "202612241034-dc5347";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
