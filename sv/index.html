@@ -343,7 +343,7 @@ async function loadTenants() {
   $("#logout").hidden = false;
   $("#acct").hidden = false;
   $("#nav").hidden = !tenant || role === "partner";
-  $("#logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/accesso"; location.reload(); };
+  $("#logout").onclick = async () => { estPer = "nessuno"; estDati = null; estManda(); await sb.auth.signOut(); location.hash = "#/accesso"; location.reload(); };
 }
 
 function viewLogin(msg, next) {
@@ -1846,22 +1846,61 @@ async function quiAuto(su) {
   quiRinnovato = true;
   APP_AUTO.postMessage({ azione: "accendi", lascia: r.lascia, tenant_id: tenant.id, lingua: LANG });
 }
+// Gli acquisti online: l'estensione (Safari nell'app iPhone, Chrome, Edge, Firefox) scrive questi dati nella pagina dell'ordine.
+// Sul computer li prende da qui; nell'app iPhone glieli passa l'app. Il permesso serve solo a chiedere la fattura al sito dove si paga.
+const APP_ACQUISTI = window.webkit?.messageHandlers?.gatebillAcquisti;
+// iOS non dice alla pagina se l'estensione è già accesa: la guida resta sempre, chiusa.
+const quiSafari = () => APP_ACQUISTI ? `<details class="card" id="qSafari"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600">Handla online: aktivera Gatebill i Safari</summary>
+    <p class="hint" style="margin:4px 0 0">På beställningssidan fyller Gatebill själv i momsregistreringsnummer och övriga faktureringsuppgifter. Du aktiverar det bara en gång:</p>
+    <div id="qSafariApri"></div>
+    <ol style="margin:8px 0 0;padding-left:22px;line-height:1.7"><li>Öppna Inställningar på din iPhone.</li><li>Tryck på Appar, sedan Safari och sedan Tillägg.</li><li>Tryck på Gatebill och slå på ”Tillåt tillägg”.</li><li>Längre ner, under ”Andra webbplatser”, välj ”Tillåt”.</li></ol>
+    <p class="hint" style="margin:8px 0 0">Utan det sista steget förblir beställningssidan tom.</p></details>` : "";
+// Da iOS 26.2 l'app sa se l'estensione è accesa e apre le Impostazioni (sul simulatore solo la prima schermata): i passi scritti restano sempre.
+window.gatebillAcquistiStato = (s) => {
+  const el = $("#qSafariApri"); if (!el || !s) return;
+  el.innerHTML = `<div class="msg ${s.attiva ? "ok" : "info"}" style="margin:8px 0">${s.attiva ? "Tillägget är på. Kontrollera bara att ”Andra webbplatser” står på ”Tillåt”." : "Tillägget är fortfarande av."}</div><button class="btn" id="qSafariVai" style="display:block;width:100%;padding:12px">Öppna Inställningar</button>`;
+  $("#qSafariVai").onclick = () => APP_ACQUISTI.postMessage({ azione: "impostazioni" });
+};
+let estDati = null, estPer = "";
+function estManda() { APP_ACQUISTI?.postMessage({ azione: "dati", dati: estDati }); window.postMessage({ gatebill: "dati", dati: estDati }, location.origin); }
+window.addEventListener("message", (e) => { if (e.source === window && e.origin === location.origin && e.data?.gatebill === "chiedi" && estPer) estManda(); });
+async function estAggiorna() {
+  const per = tenant && session ? tenant.id + "|" + session.user.id : "nessuno";
+  if (per === estPer) return;
+  estPer = per;
+  if (per === "nessuno") { estDati = null; return estManda(); }
+  const { data: t } = await sb.from("tenants").select("name, kind, piva, cf, address, cap, city, province, country, sdi_code, pec").eq("id", tenant.id).maybeSingle();
+  const permesso = t && !quiDemo() ? (await api("lascia", { online: true, lingua: LANG }, { fn: FN_QUI, quiet: true }).catch(() => null))?.lascia ?? null : null;
+  if (per !== estPer) return;
+  if (!t) { estPer = ""; return; }
+  estDati = { nome: t.name, tipo: t.kind === "person" ? "person" : "company", piva: t.piva, cf: t.cf, indirizzo: t.address, cap: t.cap, citta: t.city, provincia: t.province, paese: t.country || "IT", sdi: t.sdi_code, pec: t.pec, permesso };
+  estManda();
+}
+/** Un link o un dominio (anche dal pulsante «Condividi»): è un negozio online. */
+function sitoDi(s) {
+  const t = String(s ?? "").trim(), x = /https?:\/\/\S+/i.exec(t)?.[0] ?? t;
+  if (!x || /\s|^[^/]*@/.test(x)) return null;
+  try { const h = new URL(/^https?:\/\//i.test(x) ? x : "https://" + x).hostname.toLowerCase().replace(/^www\./, ""); return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(h) ? h : null; } catch { return null; }
+}
 async function viewQui() {
   clearTimeout(quiTimer);
   main.innerHTML = `<h1>Jag handlar här</h1>
     <p class="lead">Berätta var du är innan du betalar. Butiken får direkt en begäran om faktura med uppgifterna för ${esc(tenant.name)}, på sitt eget språk. När du har betalat skriver vi igen med beloppet.</p>
+    <p class="hint"><b>Handlar du på nätet?</b> Klistra in butikens länk här nedanför innan du betalar: jag ber butiken om fakturan.</p>
     <p class="hint"><b>WhatsApp:</b> välj butik, och om den har ett offentligt mobilnummer hittar du det färdigskrivna meddelandet längst ner på sidan.</p>
     <div class="card">
       <button class="primary" id="qPos" style="width:100%;min-height:48px;font-weight:600">Visa butiker i närheten</button>
-      <label for="qTxt">Eller skriv eller diktera butik och ort</label>
+      <label for="qTxt">Eller skriv butik och ort, eller klistra in webbplatsens länk</label>
       <form id="qForm" class="row"><input type="text" id="qTxt" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Café Linnea, Uppsala" style="flex:1 1 200px;font-size:16px;min-height:44px"><button id="qInvia" style="min-height:44px">Meddela</button></form>
       <div id="qMsg" role="status"></div><div id="qList"></div>
       <button id="qAltri" hidden style="width:100%;min-height:48px">Fler butiker i närheten, upp till 500 meter</button>
       <p class="hint" style="margin:12px 0 0">Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
+    ${quiSafari()}
     <div id="qAuto"></div>
     <div id="qMiei"></div>`;
   if (!quiDemo()) APP_AUTO?.postMessage({ azione: "stato" });
+  APP_ACQUISTI?.postMessage({ azione: "stato" });
   const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
   let invio = false;
   const avvisa = async (corpo, nome) => {
@@ -1877,7 +1916,7 @@ async function viewQui() {
       quiMiei();
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
   };
-  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); avvisa({ testo: t }, t); };
+  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); const s = sitoDi(t); avvisa(s ? { sito: s } : { testo: t }, s ?? t); };
   // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
   const daSolo = (x) => {
     $("#qMsg").innerHTML = `<div class="msg info">Du är hos <b>${esc(x.nome)}</b>: om 5 sekunder ber jag om fakturan.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Inte här, stoppa</button>`;
@@ -1948,7 +1987,13 @@ async function viewQui() {
     }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   };
   $("#qPos").onclick = vicini;
-  if (!IOS_SENZA_POSIZIONE) vicini();   // aprire questa pagina è già la richiesta: la posizione parte da sola
+  // Dal pulsante «Condividi» o dall'estensione: #/qui?sito=example.com. L'invio resta un tocco del cliente.
+  const daSito = sitoDi(new URLSearchParams(location.hash.split("?")[1] ?? "").get("sito"));
+  if (daSito) {
+    history.replaceState(null, "", "#/qui");
+    $("#qMsg").innerHTML = `<div class="msg info">Handlar du på <b>${esc(daSito)}</b>?</div><button class="primary" id="qSito" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Begär faktura från butiken</button>`;
+    $("#qSito").onclick = () => avvisa({ sito: daSito }, daSito);
+  } else if (!IOS_SENZA_POSIZIONE) vicini();   // aprire questa pagina è già la richiesta: la posizione parte da sola
   quiMiei();
 }
 function quiStato(a) {
@@ -1969,7 +2014,7 @@ async function quiMiei() {
   const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
   const box = $("#qMiei"); if (!box) return;
   const l = r?.avvisi ?? [];
-  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : aperto ? `<p class="hint" style="margin:8px 0 0"><b>WhatsApp:</b> ${quiCerca(a) ? "söker butikens nummer…" : "jag hittade inget mobilnummer till butiken."}</p>` : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
+  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc(a.sito ?? [a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.sito || a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : aperto ? `<p class="hint" style="margin:8px 0 0"><b>WhatsApp:</b> ${quiCerca(a) ? "söker butikens nummer…" : "jag hittade inget mobilnummer till butiken."}</p>` : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
   box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Okej, butiken får inga fler meddelanden"); } catch (x) { toast(x.message); } quiMiei(); };
   // Il numero può arrivare dopo l'email: per qualche minuto si continua a guardare.
   if (l.some((a) => !a.paid_at && quiCerca(a)) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
@@ -2424,6 +2469,7 @@ async function route() {
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   $("#navQui").hidden = !quiOk();
+  estAggiorna().catch((e) => console.warn("estensione", e));
   if (h.startsWith("#/qui") && quiOk()) return viewQui();
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
@@ -2487,7 +2533,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251523-5abab2";
+const BUILD = "202612251644-04d3d6";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
