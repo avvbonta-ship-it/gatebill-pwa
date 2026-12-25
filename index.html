@@ -1783,15 +1783,18 @@ async function viewDocs() {
 }
 // ------------------------------------------------------------------ «Sto comprando qui»
 // Il cliente dice dove sta comprando: l'esercente riceve subito la richiesta di fattura, prima dello scontrino.
-// La posizione si legge solo quando si tocca il pulsante e non si salva. Senza posizione si scrive (o si detta) il nome.
-const quiOk = () => LANG === "it" && !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
+// La posizione si legge quando si apre questa pagina e non si salva. Senza posizione si scrive (o si detta) il nome.
+// L'app iPhone 1.0 non ha il permesso di posizione: lì il pulsante apre qui.html in Safari, con un biglietto di 15 minuti.
+// (Con http:// l'app iPhone apre Safari dentro di sé; con https:// resterebbe nella sua finestra, senza posizione.)
+const IOS_SENZA_POSIZIONE = /GatebillApp-iOS\/1\.0(?![.\d])/.test(navigator.userAgent);
+const quiOk = () => !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
 const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Sto comprando qui</a>` : "";
 const QUI_TIPO = { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" };
-let quiTimer = null;
+let quiTimer = null, quiFinoA = 0;
 async function viewQui() {
   clearTimeout(quiTimer);
   main.innerHTML = `<h1>Sto comprando qui</h1>
-    <p class="lead">Dimmi dove sei prima di pagare, in Italia. Il negozio riceve subito la richiesta di fattura con i dati di ${esc(tenant.name)}; quando paghi gli arriva la fattura già compilata.</p>
+    <p class="lead">Dimmi dove sei prima di pagare. Il negozio riceve subito la richiesta di fattura con i dati di ${esc(tenant.name)}, nella sua lingua. Quando paghi gli scriviamo di nuovo con l'importo.</p>
     <div class="card">
       <button class="primary" id="qPos" style="width:100%;min-height:48px;font-weight:600">Mostra i negozi vicini</button>
       <label for="qTxt">Oppure scrivi o detta il negozio e la città</label>
@@ -1806,7 +1809,7 @@ async function viewQui() {
     if (invio) return; invio = true;
     msg(`Avviso ${nome}…`);
     try {
-      const r = await api("avvisa", corpo, { fn: FN_QUI });
+      const r = await api("avvisa", { ...corpo, lingua: LANG }, { fn: FN_QUI });
       if (!$("#qMsg")) return;
       msg(r.gia ? "Questo negozio è già stato avvisato: non serve altro." : `Cerco i recapiti di ${nome}, di solito in meno di un minuto. Se puoi, paga quando qui sotto leggi «Avvisato».`, "ok");
       $("#qList").innerHTML = ""; $("#qTxt").value = "";
@@ -1814,24 +1817,43 @@ async function viewQui() {
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
   };
   $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Scrivi il nome del negozio e la città", "err"); avvisa({ testo: t }, t); };
-  $("#qPos").onclick = () => {
+  const bloccata = () => {
+    const el = $("#qMsg"); if (!el) return;
+    el.innerHTML = `<div class="msg err"><b>La posizione è disattivata.</b> ${IOS_APP
+      ? `Per vedere i negozi vicini aprila nelle impostazioni: tocca Posizione e scegli «Mentre usi l'app». Poi torna qui.</div><a class="btn" href="app-settings:" style="display:block;text-align:center;padding:12px;margin:0 0 8px">Apri impostazioni</a>`
+      : `Per vedere i negozi vicini permettila a questo sito nelle impostazioni del telefono o del browser, poi tocca di nuovo il pulsante.</div>`}<p class="hint">Oppure scrivi qui sopra il negozio e la città.</p>`;
+  };
+  const inSafari = async () => {
+    msg("Apro la pagina dei negozi vicini…");
+    try {
+      const r = await api("biglietto", { lingua: LANG }, { fn: FN_QUI });
+      quiFinoA = Date.now() + 15 * 60000; quiMiei();
+      location.href = `http://app.gatebill.it/qui.html#l=${LANG}&t=${r.biglietto}`;
+      msg("Scegli il negozio nella pagina che si è aperta. Quando hai finito, chiudila: qui sotto trovi l'avviso.");
+    } catch (e) { msg(e.message, "err"); }
+  };
+  const vicini = () => {
+    if (IOS_SENZA_POSIZIONE) return inSafari();
     if (!navigator.geolocation) return msg("Qui la posizione non è disponibile: scrivi il negozio e la città.", "err");
     $("#qPos").disabled = true; msg("Cerco i negozi vicini…");
-    navigator.geolocation.getCurrentPosition(async (p) => {
+    let finito = false;
+    const fine = (f) => (x) => { if (finito) return; finito = true; clearTimeout(scade); if ($("#qPos")) { $("#qPos").disabled = false; f(x); } };
+    const no = fine((e) => e?.code === 1 ? bloccata() : msg("Non riesco a leggere la posizione: riprova, oppure scrivi il negozio e la città.", "err"));
+    const scade = setTimeout(no, 25000);   // qualche telefono non risponde mai: né posizione né errore
+    navigator.geolocation.getCurrentPosition(fine(async (p) => {
+      $("#qPos").disabled = true;
       try {
-        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy }, { fn: FN_QUI });
+        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG }, { fn: FN_QUI });
         if (!$("#qList")) return;
         if (!r.posti.length) return msg("Nessun negozio trovato qui vicino: scrivi il nome e la città.");
         msg(r.posti.length === 1 ? "Sei qui? Tocca per avvisare." : "Tocca il negozio dove stai per comprare.");
         $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? "a " + x.metri + " m" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
         $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
       } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
-    }, (e) => {
-      if (!$("#qPos")) return;
-      $("#qPos").disabled = false;
-      msg(e.code === 1 ? "La posizione è bloccata per Gatebill. Puoi permetterla nelle impostazioni del telefono, oppure scrivi il negozio e la città." : "Non riesco a leggere la posizione: scrivi il negozio e la città.", "err");
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   };
+  $("#qPos").onclick = vicini;
+  if (!IOS_SENZA_POSIZIONE) vicini();   // aprire questa pagina è già la richiesta: la posizione parte da sola
   quiMiei();
 }
 function quiStato(a) {
@@ -1852,8 +1874,8 @@ async function quiMiei() {
   const box = $("#qMiei"); if (!box) return;
   const l = r?.avvisi ?? [];
   box.innerHTML = l.length ? `<h2>I tuoi avvisi</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${quando(a.created_at)}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Non ho comprato</button>` : ""}</div>`; }).join("")}` : "";
-  box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no }, { fn: FN_QUI }); toast("Va bene, il negozio non riceverà altro"); } catch (x) { toast(x.message); } quiMiei(); };
-  if (l.some((a) => a.status === "ricerca" && !a.paid_at)) quiTimer = setTimeout(quiMiei, 5000);
+  box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Va bene, il negozio non riceverà altro"); } catch (x) { toast(x.message); } quiMiei(); };
+  if (l.some((a) => a.status === "ricerca" && !a.paid_at) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
 }
 
 async function viewTaps() {
@@ -2368,7 +2390,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251037-d77993";
+const BUILD = "202612251101-a98198";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

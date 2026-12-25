@@ -100,6 +100,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <button id="logout" hidden>Logga ut</button>
   </div>
   <nav id="nav" hidden>
+    <a href="#/qui" id="navQui" hidden>Jag handlar här</a>
     <a href="#/mese" data-co>Månad</a>
     <a href="#/cartelle" data-co>Projekt och resor</a>
     <a href="#/eccezioni" data-co>Att titta på<span class="n" id="excN"></span></a>
@@ -131,6 +132,7 @@ const FN_BANCA = `${SUPABASE_URL}/functions/v1/gatebill-banca`; // collega la ba
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
 const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
 const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
+const FN_QUI = `${SUPABASE_URL}/functions/v1/gatebill-qui`; // «Sto comprando qui»: l'esercente avvisato prima del pagamento
 const FN_CONT = `${SUPABASE_URL}/functions/v1/gatebill-contestazioni`; // contestazioni degli addebiti per PEC, dietro l'interruttore della funzione
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
@@ -596,7 +598,7 @@ async function viewMonth() {
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
     <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Exportera CSV</button>${SE() ? `<button id="sie">Exportera SIE</button>` : ""}<button id="run">Uppdatera matchningar</button></div>
-    ${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
+    ${quiCard()}${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Laddar…</div></div>`;
   if (!SE() && PENDING_ON) loadPending(from, to);
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Klart: ${r.matched_auto + r.matched_periodic} matchade, ${r.exceptions_opened} nya avvikelser`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
@@ -1345,7 +1347,7 @@ async function viewTap(code) {
 async function viewSpese() {
   const ym = session_.get("gb.mese") || AUTO_YM || thisMonth();
   const { from, to } = monthRange(ym);
-  main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Laddar…</p></div></div>`;
+  main.innerHTML = `${quiCard()}<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Laddar…</p></div></div>`;
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewSpese(); };
   const [{ data: rows, error }, { data: conns }] = await Promise.all([
     sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
@@ -1779,6 +1781,103 @@ async function viewDocs() {
     ${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Inget än. Underlagen för dina utgifter hamnar här: kvitton, fakturor och kortbetalningar.</p>`}
     </div>`;
 }
+// ------------------------------------------------------------------ «Sto comprando qui»
+// Il cliente dice dove sta comprando: l'esercente riceve subito la richiesta di fattura, prima dello scontrino.
+// La posizione si legge quando si apre questa pagina e non si salva. Senza posizione si scrive (o si detta) il nome.
+// L'app iPhone 1.0 non ha il permesso di posizione: lì il pulsante apre qui.html in Safari, con un biglietto di 15 minuti.
+// (Con http:// l'app iPhone apre Safari dentro di sé; con https:// resterebbe nella sua finestra, senza posizione.)
+const IOS_SENZA_POSIZIONE = /GatebillApp-iOS\/1\.0(?![.\d])/.test(navigator.userAgent);
+const quiOk = () => !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
+const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Jag handlar här</a>` : "";
+const QUI_TIPO = { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" };
+let quiTimer = null, quiFinoA = 0;
+async function viewQui() {
+  clearTimeout(quiTimer);
+  main.innerHTML = `<h1>Jag handlar här</h1>
+    <p class="lead">Berätta var du är innan du betalar. Butiken får direkt en begäran om faktura med uppgifterna för ${esc(tenant.name)}, på sitt eget språk. När du har betalat skriver vi igen med beloppet.</p>
+    <div class="card">
+      <button class="primary" id="qPos" style="width:100%;min-height:48px;font-weight:600">Visa butiker i närheten</button>
+      <label for="qTxt">Eller skriv eller diktera butik och ort</label>
+      <form id="qForm" class="row"><input type="text" id="qTxt" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Café Linnea, Uppsala" style="flex:1 1 200px;font-size:16px;min-height:44px"><button id="qInvia" style="min-height:44px">Meddela</button></form>
+      <div id="qMsg" role="status"></div><div id="qList"></div>
+      <p class="hint" style="margin:12px 0 0">Platsen används bara för att hitta butiker i närheten och sparas inte. Butiker: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+    </div>
+    <div id="qMiei"></div>`;
+  const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
+  let invio = false;
+  const avvisa = async (corpo, nome) => {
+    if (invio) return; invio = true;
+    msg(`Meddelar ${nome}…`);
+    try {
+      const r = await api("avvisa", { ...corpo, lingua: LANG }, { fn: FN_QUI });
+      if (!$("#qMsg")) return;
+      msg(r.gia ? "Butiken har redan fått meddelandet: du behöver inte göra något mer." : `Söker kontaktuppgifter till ${nome}, det tar oftast mindre än en minut. Betala gärna först när det står ”Meddelad” här nedanför.`, "ok");
+      $("#qList").innerHTML = ""; $("#qTxt").value = "";
+      quiMiei();
+    } catch (e) { msg(e.message, "err"); } finally { invio = false; }
+  };
+  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); avvisa({ testo: t }, t); };
+  const bloccata = () => {
+    const el = $("#qMsg"); if (!el) return;
+    el.innerHTML = `<div class="msg err"><b>Platstjänsten är avstängd.</b> ${IOS_APP
+      ? `Slå på den i inställningarna för att se butiker i närheten: tryck på Plats och välj ”När appen används”. Kom sedan tillbaka hit.</div><a class="btn" href="app-settings:" style="display:block;text-align:center;padding:12px;margin:0 0 8px">Öppna inställningar</a>`
+      : `Tillåt plats för den här webbplatsen i telefonens eller webbläsarens inställningar och tryck sedan på knappen igen.</div>`}<p class="hint">Eller skriv butik och ort här ovanför.</p>`;
+  };
+  const inSafari = async () => {
+    msg("Öppnar sidan med butiker i närheten…");
+    try {
+      const r = await api("biglietto", { lingua: LANG }, { fn: FN_QUI });
+      quiFinoA = Date.now() + 15 * 60000; quiMiei();
+      location.href = `http://app.gatebill.it/qui.html#l=${LANG}&t=${r.biglietto}`;
+      msg("Välj butiken på sidan som öppnades. Stäng den när du är klar: meddelandet syns här nedanför.");
+    } catch (e) { msg(e.message, "err"); }
+  };
+  const vicini = () => {
+    if (IOS_SENZA_POSIZIONE) return inSafari();
+    if (!navigator.geolocation) return msg("Platsen är inte tillgänglig här: skriv butik och ort.", "err");
+    $("#qPos").disabled = true; msg("Söker butiker i närheten…");
+    let finito = false;
+    const fine = (f) => (x) => { if (finito) return; finito = true; clearTimeout(scade); if ($("#qPos")) { $("#qPos").disabled = false; f(x); } };
+    const no = fine((e) => e?.code === 1 ? bloccata() : msg("Det gick inte att läsa av platsen: försök igen eller skriv butik och ort.", "err"));
+    const scade = setTimeout(no, 25000);   // qualche telefono non risponde mai: né posizione né errore
+    navigator.geolocation.getCurrentPosition(fine(async (p) => {
+      $("#qPos").disabled = true;
+      try {
+        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG }, { fn: FN_QUI });
+        if (!$("#qList")) return;
+        if (!r.posti.length) return msg("Inga butiker hittades i närheten: skriv namn och ort.");
+        msg(r.posti.length === 1 ? "Är du här? Tryck för att meddela butiken." : "Tryck på butiken där du ska handla.");
+        $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? x.metri + " m bort" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
+        $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
+      } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
+    }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  };
+  $("#qPos").onclick = vicini;
+  if (!IOS_SENZA_POSIZIONE) vicini();   // aprire questa pagina è già la richiesta: la posizione parte da sola
+  quiMiei();
+}
+function quiStato(a) {
+  const ora = (d) => new Date(d).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
+  if (a.status === "annullato") return ["closed", "Avbrutet: du handlade inte"];
+  const vie = [a.pec_sent_at && "PEC", a.sent_at && "e-post", a.sms_sent_at && "sms"].filter(Boolean);
+  const primo = [a.pec_sent_at, a.sent_at, a.sms_sent_at].filter(Boolean).sort()[0];
+  const via = vie.length > 1 ? vie.slice(0, -1).join(", ") + " och " + vie[vie.length - 1] : vie[0];
+  if (a.paid_at) return ["closed", vie.length ? `Betalt. Butiken meddelades via ${via} kl. ${ora(primo)}` : "Betalt. Begäran skickas med beloppet"];
+  if (a.status === "chiuso") return ["imported", "Avslutat: ingen betalning hittades"];
+  if (vie.length) return ["closed", `Meddelad via ${via} kl. ${ora(primo)}`];
+  if (a.status === "ricerca") return ["imported", "Söker butikens kontaktuppgifter…"];
+  return ["exception", "Inga kontaktuppgifter hittades: be om fakturan i kassan"];
+}
+async function quiMiei() {
+  clearTimeout(quiTimer);
+  const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
+  const box = $("#qMiei"); if (!box) return;
+  const l = r?.avvisi ?? [];
+  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${quando(a.created_at)}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
+  box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Okej, butiken får inga fler meddelanden"); } catch (x) { toast(x.message); } quiMiei(); };
+  if (l.some((a) => a.status === "ricerca" && !a.paid_at) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
+}
+
 async function viewTaps() {
   main.innerHTML = `<div class="card"><h1>I miei tocchi</h1><p class="hint">Laddar…</p></div>`;
   const r = await api(`taps?tenant_id=${tenant.id}`, {}, { quiet: true, fn: FN_POS, method: "GET" });
@@ -2227,6 +2326,8 @@ async function route() {
   abbFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
+  $("#navQui").hidden = !quiOk();
+  if (h.startsWith("#/qui") && quiOk()) return viewQui();
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
   const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
@@ -2289,7 +2390,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251037-d77993";
+const BUILD = "202612251101-a98198";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
