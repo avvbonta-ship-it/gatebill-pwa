@@ -1787,7 +1787,10 @@ async function viewDocs() {
 // L'app iPhone 1.0 non ha il permesso di posizione: lì il pulsante apre qui.html in Safari, con un biglietto di 15 minuti.
 // (Con http:// l'app iPhone apre Safari dentro di sé; con https:// resterebbe nella sua finestra, senza posizione.)
 const IOS_SENZA_POSIZIONE = /GatebillApp-iOS\/1\.0(?![.\d])/.test(navigator.userAgent);
-const quiOk = () => !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
+const quiOk = () => !!tenant && role !== "partner" && !tenant.settings?.test;
+// Nell'azienda dimostrativa si vede tutto, ma ai negozi non si scrive mai (lo rifiuta anche il server).
+const quiDemo = () => !!tenant?.settings?.demo;
+const QUI_ESEMPI = [{ ref: "demo/1", nome: "Trattoria da Mario", tipo: "food", indirizzo: "Via Emilia 12", metri: 20 }, { ref: "demo/2", nome: "Ferramenta Rossi", tipo: "shop", indirizzo: "Via Emilia 18", metri: 60 }, { ref: "demo/3", nome: "Hotel Centrale", tipo: "hotel", indirizzo: "Piazza Duomo 3", metri: 110 }];
 const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Jag handlar här</a>` : "";
 const QUI_TIPO = { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" };
 // I negozi attorno, chiesti alla mappa dal telefono: ai server il servizio risponde spesso di no.
@@ -1835,11 +1838,13 @@ async function viewQui() {
     </div>
     <div id="qAuto"></div>
     <div id="qMiei"></div>`;
-  APP_AUTO?.postMessage({ azione: "stato" });
+  if (!quiDemo()) APP_AUTO?.postMessage({ azione: "stato" });
   const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
   let invio = false;
   const avvisa = async (corpo, nome) => {
-    if (invio) return; invio = true;
+    if (invio) return;
+    if (quiDemo()) { $("#qList").innerHTML = ""; $("#qTxt").value = ""; return msg(`Demoföretag: med ett riktigt företag skulle ${nome} nu få begäran om faktura. Här skriver vi inte till någon.`, "ok"); }
+    invio = true;
     msg(`Meddelar ${nome}…`);
     try {
       const r = await api("avvisa", { ...corpo, lingua: LANG }, { fn: FN_QUI });
@@ -1882,11 +1887,14 @@ async function viewQui() {
     navigator.geolocation.getCurrentPosition(fine(async (p) => {
       $("#qPos").disabled = true;
       try {
-        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG, ...await mappaVicini(p.coords) }, { fn: FN_QUI });
+        const chiedi = async () => api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG, ...await mappaVicini(p.coords) }, { fn: FN_QUI });
+        const r = quiDemo() ? await chiedi().catch(() => ({ posti: [] })) : await chiedi();
         if (!$("#qList")) return;
+        const esempi = quiDemo() && !r.posti.length;
+        if (esempi) r.posti = QUI_ESEMPI;
         if (!r.posti.length) return msg("Inga butiker hittades i närheten: skriv namn och ort.");
         if (r.uno) return daSolo(r.posti[0]);
-        msg(r.posti.length === 1 ? "Är du här? Tryck för att meddela butiken." : "Tryck på butiken där du ska handla.");
+        msg(esempi ? "Jag hittade inga butiker i närheten: här är tre exempel. Tryck på en butik för att prova." : r.posti.length === 1 ? "Är du här? Tryck för att meddela butiken." : "Tryck på butiken där du ska handla.");
         $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? x.metri + " m bort" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
         $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
       } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
@@ -2430,7 +2438,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251259-de2df0";
+const BUILD = "202612251314-3440ec";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
