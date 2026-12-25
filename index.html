@@ -100,6 +100,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <button id="logout" hidden>Esci</button>
   </div>
   <nav id="nav" hidden>
+    <a href="#/qui" id="navQui" hidden>Sto comprando qui</a>
     <a href="#/mese" data-co>Mese</a>
     <a href="#/cartelle" data-co>Progetti e trasferte</a>
     <a href="#/eccezioni" data-co>Da guardare<span class="n" id="excN"></span></a>
@@ -132,6 +133,7 @@ const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Rev
 const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
 const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
 const FN_CONT = `${SUPABASE_URL}/functions/v1/gatebill-contestazioni`; // contestazioni degli addebiti per PEC, dietro l'interruttore della funzione
+const FN_QUI = `${SUPABASE_URL}/functions/v1/gatebill-qui`; // «Sto comprando qui»: l'esercente avvisato prima del pagamento
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
 const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Informativa privacy</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Condizioni</a>`;
@@ -596,7 +598,7 @@ async function viewMonth() {
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
     <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Esporta CSV</button>${SE() ? `<button id="sie">Exportera SIE</button>` : ""}<button id="run">Aggiorna abbinamenti</button></div>
-    ${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Caricamento…</div></div>`;
+    ${quiCard()}${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Caricamento…</div></div>`;
   if (!SE() && PENDING_ON) loadPending(from, to);
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
@@ -1345,7 +1347,7 @@ async function viewTap(code) {
 async function viewSpese() {
   const ym = session_.get("gb.mese") || AUTO_YM || thisMonth();
   const { from, to } = monthRange(ym);
-  main.innerHTML = `<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Carico…</p></div></div>`;
+  main.innerHTML = `${quiCard()}<div class="card"><h1>Le mie spese</h1><div class="row" style="margin-bottom:8px"><input type="month" id="month" value="${ym}"></div><div id="sp"><p class="hint">Carico…</p></div></div>`;
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewSpese(); };
   const [{ data: rows, error }, { data: conns }] = await Promise.all([
     sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, ora:raw->>authorized_at, c4:raw->>card_last4, rem:raw->remittance_information, account:accounts(label), merchant:merchants(canonical_name), matches(status, document:documents(id, kind, number, supplier_name))")
@@ -1779,6 +1781,81 @@ async function viewDocs() {
     ${rows ? `<ul style="list-style:none;padding:0;margin:0">${rows}</ul>` : `<p class="hint">Ancora niente. Nei negozi con l'adesivo Gatebill: paghi come sempre, poi appoggi il telefono sull'adesivo (o inquadri il QR). Il documento arriva qui da solo: vale per garanzie, resi e detrazioni.</p>`}
     <div class="row" style="margin-top:12px"><a href="#/tocchi"><button>I miei tocchi</button></a></div></div>`;
 }
+// ------------------------------------------------------------------ «Sto comprando qui»
+// Il cliente dice dove sta comprando: l'esercente riceve subito la richiesta di fattura, prima dello scontrino.
+// La posizione si legge solo quando si tocca il pulsante e non si salva. Senza posizione si scrive (o si detta) il nome.
+const quiOk = () => LANG === "it" && !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
+const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Sto comprando qui</a>` : "";
+const QUI_TIPO = { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" };
+let quiTimer = null;
+async function viewQui() {
+  clearTimeout(quiTimer);
+  main.innerHTML = `<h1>Sto comprando qui</h1>
+    <p class="lead">Dimmi dove sei prima di pagare, in Italia. Il negozio riceve subito la richiesta di fattura con i dati di ${esc(tenant.name)}; quando paghi gli arriva la fattura già compilata.</p>
+    <div class="card">
+      <button class="primary" id="qPos" style="width:100%;min-height:48px;font-weight:600">Mostra i negozi vicini</button>
+      <label for="qTxt">Oppure scrivi o detta il negozio e la città</label>
+      <form id="qForm" class="row"><input type="text" id="qTxt" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Trattoria da Mario, Tortona" style="flex:1 1 200px;font-size:16px;min-height:44px"><button id="qInvia" style="min-height:44px">Avvisa</button></form>
+      <div id="qMsg" role="status"></div><div id="qList"></div>
+      <p class="hint" style="margin:12px 0 0">La posizione serve solo a trovare i negozi vicini: non viene salvata. Negozi: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+    </div>
+    <div id="qMiei"></div>`;
+  const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
+  let invio = false;
+  const avvisa = async (corpo, nome) => {
+    if (invio) return; invio = true;
+    msg(`Avviso ${nome}…`);
+    try {
+      const r = await api("avvisa", corpo, { fn: FN_QUI });
+      if (!$("#qMsg")) return;
+      msg(r.gia ? "Questo negozio è già stato avvisato: non serve altro." : `Cerco i recapiti di ${nome}, di solito in meno di un minuto. Se puoi, paga quando qui sotto leggi «Avvisato».`, "ok");
+      $("#qList").innerHTML = ""; $("#qTxt").value = "";
+      quiMiei();
+    } catch (e) { msg(e.message, "err"); } finally { invio = false; }
+  };
+  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Scrivi il nome del negozio e la città", "err"); avvisa({ testo: t }, t); };
+  $("#qPos").onclick = () => {
+    if (!navigator.geolocation) return msg("Qui la posizione non è disponibile: scrivi il negozio e la città.", "err");
+    $("#qPos").disabled = true; msg("Cerco i negozi vicini…");
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      try {
+        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy }, { fn: FN_QUI });
+        if (!$("#qList")) return;
+        if (!r.posti.length) return msg("Nessun negozio trovato qui vicino: scrivi il nome e la città.");
+        msg(r.posti.length === 1 ? "Sei qui? Tocca per avvisare." : "Tocca il negozio dove stai per comprare.");
+        $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? "a " + x.metri + " m" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
+        $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
+      } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
+    }, (e) => {
+      if (!$("#qPos")) return;
+      $("#qPos").disabled = false;
+      msg(e.code === 1 ? "La posizione è bloccata per Gatebill. Puoi permetterla nelle impostazioni del telefono, oppure scrivi il negozio e la città." : "Non riesco a leggere la posizione: scrivi il negozio e la città.", "err");
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  };
+  quiMiei();
+}
+function quiStato(a) {
+  const ora = (d) => new Date(d).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
+  if (a.status === "annullato") return ["closed", "Annullato: non hai comprato"];
+  const vie = [a.pec_sent_at && "PEC", a.sent_at && "email", a.sms_sent_at && "SMS"].filter(Boolean);
+  const primo = [a.pec_sent_at, a.sent_at, a.sms_sent_at].filter(Boolean).sort()[0];
+  const via = vie.length > 1 ? vie.slice(0, -1).join(", ") + " e " + vie[vie.length - 1] : vie[0];
+  if (a.paid_at) return ["closed", vie.length ? `Pagato. Il negozio era stato avvisato via ${via} alle ${ora(primo)}` : "Pagato. La richiesta parte con l'importo"];
+  if (a.status === "chiuso") return ["imported", "Chiuso: nessun pagamento trovato"];
+  if (vie.length) return ["closed", `Avvisato via ${via} alle ${ora(primo)}`];
+  if (a.status === "ricerca") return ["imported", "Cerco i recapiti del negozio…"];
+  return ["exception", "Recapiti non trovati: chiedi la fattura alla cassa"];
+}
+async function quiMiei() {
+  clearTimeout(quiTimer);
+  const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
+  const box = $("#qMiei"); if (!box) return;
+  const l = r?.avvisi ?? [];
+  box.innerHTML = l.length ? `<h2>I tuoi avvisi</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${quando(a.created_at)}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Non ho comprato</button>` : ""}</div>`; }).join("")}` : "";
+  box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no }, { fn: FN_QUI }); toast("Va bene, il negozio non riceverà altro"); } catch (x) { toast(x.message); } quiMiei(); };
+  if (l.some((a) => a.status === "ricerca" && !a.paid_at)) quiTimer = setTimeout(quiMiei, 5000);
+}
+
 async function viewTaps() {
   main.innerHTML = `<div class="card"><h1>I miei tocchi</h1><p class="hint">Carico…</p></div>`;
   const r = await api(`taps?tenant_id=${tenant.id}`, {}, { quiet: true, fn: FN_POS, method: "GET" });
@@ -2227,6 +2304,8 @@ async function route() {
   abbFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
+  $("#navQui").hidden = !quiOk();
+  if (h.startsWith("#/qui") && quiOk()) return viewQui();
   if (h.startsWith("#/tocchi")) return viewTaps();
   if (h.startsWith("#/documenti")) return viewDocs();
   const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
@@ -2289,7 +2368,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612241034-dc5347";
+const BUILD = "202612251037-d77993";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
