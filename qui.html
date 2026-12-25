@@ -44,19 +44,21 @@ const par = new URLSearchParams(location.hash.slice(1)), biglietto = par.get("t"
 history.replaceState(null, "", location.pathname);   // il biglietto non resta nell'indirizzo
 document.documentElement.lang = lingua;
 const T = {
-  it: { titolo: "Sto comprando qui", nota: "La posizione serve solo a trovare i negozi vicini: non viene salvata. Negozi:", cerco: "Cerco i negozi vicini…", tocca: "Tocca il negozio dove stai per comprare.", uno: "Sei qui? Tocca per avvisare.",
+  it: { titolo: "Sto comprando qui", nota: "La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi:", cerco: "Cerco i negozi vicini…", tocca: "Tocca il negozio dove stai per comprare.", uno: "Sei qui? Tocca per avvisare.",
     nessuno: "Nessun negozio trovato qui vicino. Chiudi questa pagina e scrivi nell'app il nome e la città.", riprova: "Riprova",
     bloccata: "La posizione è disattivata per Safari. Apri Impostazioni, poi Privacy e sicurezza, Localizzazione, Siti web di Safari, e scegli «Mentre usi l'app». Poi torna qui e tocca Riprova.",
     nonletta: "Non riesco a leggere la posizione. Riprova, oppure chiudi questa pagina e scrivi nell'app il negozio e la città.", scaduta: "Torna nell'app Gatebill e tocca di nuovo «Mostra i negozi vicini».",
     avviso: (n) => `Avviso ${n}…`, recapiti: (n) => `Cerco i recapiti di ${n}, di solito in meno di un minuto…`, fatto: (n) => `${n} è stato avvisato. Puoi pagare e chiudere questa pagina.`,
     senza: (n) => `Non ho trovato i recapiti di ${n}: chiedi la fattura alla cassa.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
+    solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Chiudi questa pagina e scrivi nell'app il negozio e la città.",
     metri: (m) => `a ${m} m`, tipi: { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" } },
-  sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Tryck på butiken där du ska handla.", uno: "Är du här? Tryck för att meddela butiken.",
+  sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Tryck på butiken där du ska handla.", uno: "Är du här? Tryck för att meddela butiken.",
     nessuno: "Inga butiker hittades i närheten. Stäng sidan och skriv namn och ort i appen.", riprova: "Försök igen",
     bloccata: "Platstjänsten är avstängd för Safari. Öppna Inställningar, sedan Integritet och säkerhet, Platstjänster, Safari-webbplatser, och välj ”När appen används”. Kom sedan tillbaka hit och tryck på Försök igen.",
     nonletta: "Det gick inte att läsa av platsen. Försök igen, eller stäng sidan och skriv butik och ort i appen.", scaduta: "Gå tillbaka till Gatebill-appen och tryck på ”Visa butiker i närheten” igen.",
     avviso: (n) => `Meddelar ${n}…`, recapiti: (n) => `Söker kontaktuppgifter till ${n}, det tar oftast mindre än en minut…`, fatto: (n) => `${n} har fått meddelandet. Du kan betala och stänga sidan.`,
     senza: (n) => `Inga kontaktuppgifter hittades för ${n}: be om fakturan i kassan.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
+    solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Stäng sidan och skriv butik och ort i appen.",
     metri: (m) => `${m} m bort`, tipi: { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" } },
 }[lingua];
 const $ = (id) => document.getElementById(id);
@@ -70,6 +72,17 @@ async function chiedi(cosa, corpo) {
   if (!r.ok) throw new Error(d.error || T.rete);
   return d;
 }
+// I negozi attorno, chiesti alla mappa dal telefono: ai server il servizio risponde spesso di no.
+async function mappaVicini(c) {
+  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
+  const prendi = async (u, o) => { const x = await fetch(u, { ...o, signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error(x.status); return x.json(); };
+  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${chiavi.map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  try {
+    const d = await prendi("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:8];is_in(${lat},${lon})->.a;area.a["ISO3166-1"];out tags;(${chiavi.map((k) => `nwr(around:${raggio},${lat},${lon})[${k}][~"^(name|brand|operator)$"~"."];`).join("")});out center tags 100;` }) });
+    if (d.elements.length) return { elements: d.elements };
+  } catch (e) { console.warn("overpass", e); }
+  return {};
+}
 function cerca() {
   if (!biglietto) return errore(T.scaduta, false);
   $("ancora").hidden = true; $("lista").replaceChildren(); msg(T.cerco);
@@ -80,8 +93,9 @@ function cerca() {
   if (!navigator.geolocation) return no();
   navigator.geolocation.getCurrentPosition(fine(async (p) => {
     try {
-      const { posti } = await chiedi("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy });
+      const { posti, uno } = await chiedi("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, ...await mappaVicini(p.coords) });
       if (!posti.length) return errore(T.nessuno);
+      if (uno) return daSolo(posti[0]);
       msg(posti.length === 1 ? T.uno : T.tocca);
       const ul = document.createElement("ul");
       for (const x of posti) {
@@ -93,11 +107,18 @@ function cerca() {
     } catch (e) { errore(e.message); }
   }), no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 }
-async function avvisa(x) {
+// Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
+function daSolo(x) {
+  const b = document.createElement("button"), t = setTimeout(() => avvisa(x, true), 5000);
+  msg(T.solo(x.nome)); b.textContent = T.ferma; b.className = "no";
+  b.onclick = () => { clearTimeout(t); $("lista").replaceChildren(); errore(T.fermato); };
+  $("lista").replaceChildren(b);
+}
+async function avvisa(x, auto = false) {
   $("lista").querySelectorAll("button").forEach((b) => b.disabled = true);
   msg(T.avviso(x.nome)); scrollTo(0, 0);
   try {
-    const { id } = await chiedi("avvisa", { ref: x.ref });
+    const { id } = await chiedi("avvisa", { ref: x.ref, auto });
     $("lista").replaceChildren(); msg(T.recapiti(x.nome));
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 4000));

@@ -1790,6 +1790,17 @@ const IOS_SENZA_POSIZIONE = /GatebillApp-iOS\/1\.0(?![.\d])/.test(navigator.user
 const quiOk = () => !!tenant && role !== "partner" && !tenant.settings?.demo && !tenant.settings?.test;
 const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Sto comprando qui</a>` : "";
 const QUI_TIPO = { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" };
+// I negozi attorno, chiesti alla mappa dal telefono: ai server il servizio risponde spesso di no.
+async function mappaVicini(c) {
+  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
+  const prendi = async (u, o) => { const x = await fetch(u, { ...o, signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error(x.status); return x.json(); };
+  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${chiavi.map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  try {
+    const d = await prendi("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:8];is_in(${lat},${lon})->.a;area.a["ISO3166-1"];out tags;(${chiavi.map((k) => `nwr(around:${raggio},${lat},${lon})[${k}][~"^(name|brand|operator)$"~"."];`).join("")});out center tags 100;` }) });
+    if (d.elements.length) return { elements: d.elements };
+  } catch (e) { console.warn("overpass", e); }
+  return {};
+}
 let quiTimer = null, quiFinoA = 0;
 async function viewQui() {
   clearTimeout(quiTimer);
@@ -1800,7 +1811,7 @@ async function viewQui() {
       <label for="qTxt">Oppure scrivi o detta il negozio e la città</label>
       <form id="qForm" class="row"><input type="text" id="qTxt" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Trattoria da Mario, Tortona" style="flex:1 1 200px;font-size:16px;min-height:44px"><button id="qInvia" style="min-height:44px">Avvisa</button></form>
       <div id="qMsg" role="status"></div><div id="qList"></div>
-      <p class="hint" style="margin:12px 0 0">La posizione serve solo a trovare i negozi vicini: non viene salvata. Negozi: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+      <p class="hint" style="margin:12px 0 0">La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
     <div id="qMiei"></div>`;
   const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
@@ -1817,6 +1828,12 @@ async function viewQui() {
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
   };
   $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Scrivi il nome del negozio e la città", "err"); avvisa({ testo: t }, t); };
+  // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
+  const daSolo = (x) => {
+    $("#qMsg").innerHTML = `<div class="msg info">Sei da <b>${esc(x.nome)}</b>: tra 5 secondi chiedo la fattura.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Non è qui, ferma</button>`;
+    const t = setTimeout(() => { if ($("#qFerma")) avvisa({ ref: x.ref, auto: true }, x.nome); }, 5000);
+    $("#qFerma").onclick = () => { clearTimeout(t); msg("Fermato: non ho scritto a nessuno. Puoi scrivere qui sopra il negozio e la città."); };
+  };
   const bloccata = () => {
     const el = $("#qMsg"); if (!el) return;
     el.innerHTML = `<div class="msg err"><b>La posizione è disattivata.</b> ${IOS_APP
@@ -1843,9 +1860,10 @@ async function viewQui() {
     navigator.geolocation.getCurrentPosition(fine(async (p) => {
       $("#qPos").disabled = true;
       try {
-        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG }, { fn: FN_QUI });
+        const r = await api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG, ...await mappaVicini(p.coords) }, { fn: FN_QUI });
         if (!$("#qList")) return;
         if (!r.posti.length) return msg("Nessun negozio trovato qui vicino: scrivi il nome e la città.");
+        if (r.uno) return daSolo(r.posti[0]);
         msg(r.posti.length === 1 ? "Sei qui? Tocca per avvisare." : "Tocca il negozio dove stai per comprare.");
         $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? "a " + x.metri + " m" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
         $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
@@ -2390,7 +2408,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251101-a98198";
+const BUILD = "202612251255-73b199";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
