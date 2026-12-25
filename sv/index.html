@@ -1802,6 +1802,26 @@ async function mappaVicini(c) {
   return {};
 }
 let quiTimer = null, quiFinoA = 0;
+// «Tutto da solo»: ad app chiusa ci pensa l'app iPhone (dalla 1.2), con un permesso di 30 giorni che si rinnova aprendo questa pagina.
+const APP_AUTO = window.webkit?.messageHandlers?.gatebillAuto;
+window.gatebillAutoStato = (s) => {
+  const el = $("#qAuto"); if (!el || !s) return;
+  el.innerHTML = `<div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="qSolo" ${s.acceso ? "checked" : ""} style="width:22px;height:22px;flex:none"><b>Helt automatiskt, även när appen är stängd</b></label>
+    <p class="hint" style="margin:4px 0 0">När du stannar någonstans kontrollerar appen vilka butiker som finns i närheten, även när den är stängd. Finns det bara en ber den om fakturan efter några minuter och meddelar dig; finns det flera frågar den vilken. Platser där du är länge, som hemmet och kontoret, hoppar den över.</p>
+    ${s.acceso && s.permesso !== "sempre" ? `<div class="msg err" style="margin:8px 0">Behörighet saknas: tryck på Plats i inställningarna och välj ”Alltid”.</div><a class="btn" href="app-settings:" style="display:block;text-align:center;padding:12px">Öppna inställningar</a>` : ""}</div>`;
+  $("#qSolo").onchange = async (e) => {
+    const su = e.target.checked; e.target.disabled = true;
+    try { await quiAuto(su); } catch (x) { toast(x.message); window.gatebillAutoStato(s); }
+  };
+  if (s.acceso && s.tenant_id === tenant.id && !quiRinnovato) { quiRinnovato = true; quiAuto(true).catch(() => { quiRinnovato = false; }); }
+};
+let quiRinnovato = false;
+async function quiAuto(su) {
+  if (!su) return APP_AUTO.postMessage({ azione: "spegni" });
+  const r = await api("lascia", { lingua: LANG }, { fn: FN_QUI });
+  quiRinnovato = true;
+  APP_AUTO.postMessage({ azione: "accendi", lascia: r.lascia, tenant_id: tenant.id, lingua: LANG });
+}
 async function viewQui() {
   clearTimeout(quiTimer);
   main.innerHTML = `<h1>Jag handlar här</h1>
@@ -1813,7 +1833,9 @@ async function viewQui() {
       <div id="qMsg" role="status"></div><div id="qList"></div>
       <p class="hint" style="margin:12px 0 0">Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
+    <div id="qAuto"></div>
     <div id="qMiei"></div>`;
+  APP_AUTO?.postMessage({ azione: "stato" });
   const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
   let invio = false;
   const avvisa = async (corpo, nome) => {
@@ -2408,7 +2430,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251255-73b199";
+const BUILD = "202612251259-de2df0";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
