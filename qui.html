@@ -51,6 +51,7 @@ const T = {
     nonletta: "Non riesco a leggere la posizione. Riprova, oppure chiudi questa pagina e scrivi nell'app il negozio e la città.", scaduta: "Torna nell'app Gatebill e tocca di nuovo «Mostra i negozi vicini».",
     avviso: (n) => `Avviso ${n}…`, recapiti: (n) => `Cerco i recapiti di ${n}, di solito in meno di un minuto…`, fatto: (n) => `${n} è stato avvisato. Puoi pagare e chiudere questa pagina.`,
     senza: (n) => `Non ho trovato i recapiti di ${n}: ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
+    waCerco: "WhatsApp: cerco il numero del negozio…", waNo: "WhatsApp: non ho trovato un cellulare di questo negozio.",
     wa: "Manda su WhatsApp", waNota: (n) => `Il messaggio al ${n} è già scritto, con i tuoi dati di fatturazione: tocca Invia prima di pagare.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
     solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Chiudi questa pagina e scrivi nell'app il negozio e la città.",
     metri: (m) => `a ${m} m`, tipi: { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" } },
@@ -60,6 +61,7 @@ const T = {
     nonletta: "Det gick inte att läsa av platsen. Försök igen, eller stäng sidan och skriv butik och ort i appen.", scaduta: "Gå tillbaka till Gatebill-appen och tryck på ”Visa butiker i närheten” igen.",
     avviso: (n) => `Meddelar ${n}…`, recapiti: (n) => `Söker kontaktuppgifter till ${n}, det tar oftast mindre än en minut…`, fatto: (n) => `${n} har fått meddelandet. Du kan betala och stänga sidan.`,
     senza: (n) => `Inga kontaktuppgifter hittades för ${n}: vi försöker igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
+    waCerco: "WhatsApp: söker butikens nummer…", waNo: "WhatsApp: jag hittade inget mobilnummer till butiken.",
     wa: "Skicka på WhatsApp", waNota: (n) => `Meddelandet till ${n} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
     solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Stäng sidan och skriv butik och ort i appen.",
     metri: (m) => `${m} m bort`, tipi: { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" } },
@@ -124,6 +126,7 @@ function mostraWa(w) {
   p.className = "hint"; p.textContent = T.waNota(w.numero);
   $("lista").replaceChildren(l, p);
 }
+function notaWa(t) { const p = document.createElement("p"); p.className = "hint"; p.textContent = t; $("lista").replaceChildren(p); }
 async function avvisa(x, auto = false) {
   $("lista").querySelectorAll("button").forEach((b) => b.disabled = true);
   msg(T.avviso(x.nome)); scrollTo(0, 0);
@@ -135,7 +138,7 @@ async function avvisa(x, auto = false) {
       await new Promise((r) => setTimeout(r, 4000));
       const a = ((await chiedi("elenco", {}).catch(() => ({}))).avvisi || []).find((y) => y.id === id);
       if (!a) continue;
-      if (a.wa) mostraWa(a.wa);
+      if (a.wa) mostraWa(a.wa); else if (a.status === "senza_contatto" || i > 28) notaWa(T.waNo); else if (a.status !== "ricerca") notaWa(T.waCerco);
       if (a.status === "senza_contatto") return a.wa ? msg(T.senzaWa(x.nome)) : errore(T.senza(x.nome), false);
       if (a.sent_at || a.pec_sent_at || a.sms_sent_at || a.called_at) {
         if (!fatto) msg(T.fatto(x.nome), "ok");

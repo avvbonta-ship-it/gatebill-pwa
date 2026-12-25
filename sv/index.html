@@ -1837,6 +1837,7 @@ async function viewQui() {
   clearTimeout(quiTimer);
   main.innerHTML = `<h1>Jag handlar här</h1>
     <p class="lead">Berätta var du är innan du betalar. Butiken får direkt en begäran om faktura med uppgifterna för ${esc(tenant.name)}, på sitt eget språk. När du har betalat skriver vi igen med beloppet.</p>
+    <p class="hint"><b>WhatsApp:</b> välj butik, och om den har ett offentligt mobilnummer hittar du det färdigskrivna meddelandet längst ner på sidan.</p>
     <div class="card">
       <button class="primary" id="qPos" style="width:100%;min-height:48px;font-weight:600">Visa butiker i närheten</button>
       <label for="qTxt">Eller skriv eller diktera butik och ort</label>
@@ -1924,15 +1925,16 @@ function quiStato(a) {
   if (a.status === "ricerca") return ["imported", "Söker butikens kontaktuppgifter…"];
   return a.wa ? ["imported", "Ingen e-postadress hittades: använd WhatsApp här nedanför"] : ["exception", "Inga kontaktuppgifter hittades: vi försöker igen efter betalningen"];
 }
+const quiCerca = (a) => a.status === "ricerca" || (a.status === "avvisato" && !a.wa && Date.now() - Date.parse(a.created_at) < 120000);
 async function quiMiei() {
   clearTimeout(quiTimer);
   const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
   const box = $("#qMiei"); if (!box) return;
   const l = r?.avvisi ?? [];
-  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
+  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : aperto ? `<p class="hint" style="margin:8px 0 0"><b>WhatsApp:</b> ${quiCerca(a) ? "söker butikens nummer…" : "jag hittade inget mobilnummer till butiken."}</p>` : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
   box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Okej, butiken får inga fler meddelanden"); } catch (x) { toast(x.message); } quiMiei(); };
   // Il numero può arrivare dopo l'email: per due minuti si continua a guardare.
-  if (l.some((a) => !a.paid_at && (a.status === "ricerca" || (a.status === "avvisato" && !a.wa && Date.now() - Date.parse(a.created_at) < 120000))) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
+  if (l.some((a) => !a.paid_at && quiCerca(a)) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
 }
 
 async function viewTaps() {
@@ -2447,7 +2449,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251500-5b09dd";
+const BUILD = "202612251507-275cf8";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
