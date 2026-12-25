@@ -1882,6 +1882,16 @@ function sitoDi(s) {
   if (!x || /\s|^[^/]*@/.test(x)) return null;
   try { const h = new URL(/^https?:\/\//i.test(x) ? x : "https://" + x).hostname.toLowerCase().replace(/^www\./, ""); return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(h) ? h : null; } catch { return null; }
 }
+/** La stessa richiesta di estensione/campi.js: un solo ordine, senza partita IVA nell'account Amazon. */
+function richiestaAmazon(d) {
+  const it = (d.country || "IT") === "IT", piva = it ? d.piva : d.country === "SE" ? `SE${String(d.piva ?? "").replace(/\D/g, "")}01` : d.piva;
+  return [`Buongiorno, chiedo la fattura per l'ordine che sto effettuando oggi, ${new Date().toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" })}${it ? ", ai sensi dell'art. 22 del DPR 633/1972" : ""}.`,
+    "La richiesta è fatta al momento dell'ordine e vale solo per questo ordine: vi chiedo di usare i dati qui sotto senza registrarli nel mio account.", "",
+    `Intestazione: ${d.name}`, d.kind !== "person" && d.piva && `Partita IVA: ${piva}`, it && d.cf && `Codice fiscale: ${d.cf}`,
+    d.address && `Indirizzo: ${[d.address, [d.cap, d.city, d.province && `(${d.province})`].filter(Boolean).join(" "), it ? "" : d.country].filter(Boolean).join(", ")}`,
+    it && d.sdi_code && `Codice destinatario: ${d.sdi_code}`, it && d.pec && `PEC: ${d.pec}`, "",
+    "Se la fattura la deve emettere un altro venditore, vi chiedo di dirmelo in risposta a questo messaggio. Grazie."].filter((x) => x || x === "").join("\n");
+}
 async function viewQui() {
   clearTimeout(quiTimer);
   main.innerHTML = `<h1>Jag handlar här</h1>
@@ -1916,7 +1926,21 @@ async function viewQui() {
       quiMiei();
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
   };
-  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); const s = sitoDi(t); avvisa(s ? { sito: s } : { testo: t }, s ?? t); };
+  // Amazon: non c'è un'email a cui scrivere, la richiesta la manda il cliente dal suo account, prima di acquistare. Vale anche per chi compra dall'app Amazon.
+  const amazon = async () => {
+    msg("");
+    const { data: d } = await sb.from("tenants").select("name, kind, piva, cf, address, cap, city, province, country, sdi_code, pec").eq("id", tenant.id).maybeSingle();
+    if (!$("#qList")) return;
+    if (!d) return msg("Jag kan inte läsa dina faktureringsuppgifter: försök igen.", "err");
+    $("#qTxt").value = "";
+    $("#qList").innerHTML = `<div class="msg info"><b>Faktura från Amazon för den här beställningen.</b> Om ditt momsnummer redan finns i ditt Amazon-konto behövs inget mer. Vill du inte registrera det, skicka den här begäran innan du köper.</div>
+      <label for="qAmz">Begäran är klar (på italienska)</label><textarea id="qAmz" rows="11" style="width:100%;font-size:16px">${esc(richiestaAmazon(d))}</textarea>
+      <button class="primary" id="qAmzCopia" style="width:100%;min-height:48px;margin:8px 0;font-weight:600">Kopiera begäran</button>
+      <a class="btn" href="https://www.amazon.it/contattaci" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;margin:0 0 8px">Öppna Amazons kundtjänst</a>
+      <p class="hint">Klistra in den i Amazons chatt och skicka. Om en annan butik säljer varan, skicka den dit: öppna produkten, tryck på säljarens namn och ställ en fråga. Spara svaret.</p>`;
+    $("#qAmzCopia").onclick = async () => { const t = $("#qAmz"); try { await navigator.clipboard.writeText(t.value); toast("Testo copiato"); } catch { t.select(); toast("Seleziona il testo e copialo"); } };
+  };
+  $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); const s = sitoDi(t); if (/(^|\.)amazon\.it$/.test(s ?? "")) return amazon(); avvisa(s ? { sito: s } : { testo: t }, s ?? t); };
   // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
   const daSolo = (x) => {
     $("#qMsg").innerHTML = `<div class="msg info">Du är hos <b>${esc(x.nome)}</b>: om 5 sekunder ber jag om fakturan.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Inte här, stoppa</button>`;
@@ -1989,7 +2013,8 @@ async function viewQui() {
   $("#qPos").onclick = vicini;
   // Dal pulsante «Condividi» o dall'estensione: #/qui?sito=example.com. L'invio resta un tocco del cliente.
   const daSito = sitoDi(new URLSearchParams(location.hash.split("?")[1] ?? "").get("sito"));
-  if (daSito) {
+  if (/(^|\.)amazon\.it$/.test(daSito ?? "")) { history.replaceState(null, "", "#/qui"); amazon(); }
+  else if (daSito) {
     history.replaceState(null, "", "#/qui");
     $("#qMsg").innerHTML = `<div class="msg info">Handlar du på <b>${esc(daSito)}</b>?</div><button class="primary" id="qSito" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Begär faktura från butiken</button>`;
     $("#qSito").onclick = () => avvisa({ sito: daSito }, daSito);
@@ -2533,7 +2558,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251644-04d3d6";
+const BUILD = "202612251734-11a103";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
