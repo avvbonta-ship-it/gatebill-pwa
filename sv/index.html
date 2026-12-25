@@ -203,7 +203,9 @@ async function contaDaGuardare() {
 function richiestaCarta(t) {
   return (t.aut ?? []).flatMap((a) => a.req ? [].concat(a.req) : [])[0] ?? null;
 }
-const quando = (iso) => new Date(iso).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+const quando = (iso) => new Date(iso).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+// Il giorno dell'acquisto (ora del telefono): la data contabile della banca arriva anche il giorno dopo.
+const delPagamento = (t) => t.ora && !isNaN(new Date(t.ora)) ? new Date(t.ora).toLocaleDateString(LOC, { day: "2-digit", month: "2-digit", year: "numeric" }) : dmy(t.booking_date);
 function statoRichiesta(t) {
   const c = richiestaCarta(t);
   if (c && c.status === "sent" && c.sent_at) return `Faktura begärd ${quando(c.sent_at)}`;
@@ -637,7 +639,7 @@ async function viewMonth() {
     const doc = d ? `<a href="#/doc/${d.id}" title="Öppna underlaget">${d.kind === "receipt" ? "Kvitto " + esc(d.number ?? "") : d.kind === "self_invoice" ? "Självfaktura " + esc(d.number ?? "") : "Faktura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · att bekräfta" : ""}</span>`
       : `<a href="#/pag/${t.id}" title="Det banken vet om betalningen" class="sub">${t.tipo === "transfer" ? "Överföring" : t.tipo && t.tipo.startsWith("card_") ? "Kortbetalning" : "Transaktion"}</a>${t.kind || t.in_network || t.amount > 0 ? "" : ` <span class="sub">· underlag saknas</span>`}`;
     const chip = t.in_network ? `<span class="chip rete">I nätverket · underlag direkt från säljaren</span>` : t.kind ? `<span class="chip closed">${KIND[t.kind] ?? t.kind}</span>` : `<span class="chip ${t.status}">${(t.status === "exception" || richiestaCarta(t)) && !/^matched/.test(t.status) ? statoRichiesta(t) : (STATUS[t.status] ?? t.status)}</span>`;
-    return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd${Number(t.amount) < 0 && !t.kind ? " · letar efter den" : ""}</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
+    return `<tr><td class="date">${delPagamento(t)}</td><td>${esc(t.raw_description)}<span class="sub">${esc([t.account?.label, cardOf(t), t.st === "pending" ? "väntar på banken" : ""].filter(Boolean).join(" · "))}</span></td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}${t.merchant ? "" : `<span class="sub">okänd${Number(t.amount) < 0 && !t.kind ? " · letar efter den" : ""}</span>`}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td>${chip}</td><td class="fcell" data-t="${t.id}" data-f="${t.folder_id ?? ""}">${folderChip(folders, t.folder_id)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   wireFolderCells($("#table"), folders, () => viewMonth());
 
@@ -901,7 +903,7 @@ async function viewFolder(id) {
 async function viewExceptions() {
   main.innerHTML = `<h1>Att titta på</h1><p class="lead">Bara det som GateBill inte kan lösa själv. Resten sköter den: begär fakturor, påminner, matchar.</p><div id="list"><div class="empty">Laddar…</div></div>`;
   let { data, error } = await sb.from("exceptions")
-    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, card_holder, mcc, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, country, invoice_channel, portal_url, category), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
+    .select("id, reason, status, note, opened_at, candidate:documents(id, number, doc_date, supplier_name, supplier_piva, gross_amount), transaction:transactions(id, booking_date, ora:raw->>authorized_at, amount, currency, raw_description, counterparty_name, card_holder, mcc, merchant:merchants(id, canonical_name, email, pec, issues_invoice, piva, country, invoice_channel, portal_url, category), matches(id, status, score)), requests(id, target, recipient, status, sent_at)")
     .eq("tenant_id", tenant.id).in("status", ["open", "requested"]).in("transaction.matches.status", ["proposed"]).order("opened_at");
   if (error) { $("#list").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   const tutte = data;
@@ -928,7 +930,7 @@ async function viewExceptions() {
     actions += `<a class="btn" href="#/bozza/${t.id}">${td29 ? "Bozza TD29 e documento non fiscale" : "Bozza non fiscale"}</a> `;
     actions += `<button data-a="askEmployee">Fråga den anställde</button> <button data-a="receipt">Stäng med kvitto</button> <button data-a="classify">Ingen utgift…</button> <button class="danger" data-a="waive">Stäng utan underlag</button>`;
     return `<div class="card ex" data-e="${e.id}" data-t="${t.id}" data-d="${t.booking_date}" data-amt="${t.amount}" data-cur="${t.currency}" data-cp="${esc((t.counterparty_name || t.raw_description || "").replace(/^(?:bonifico\s+(?:a|da|verso)|to|from|a|da|verso)\s+/i, ""))}">
-      <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${dmy(t.booking_date)}</h3>
+      <h3>${esc(REASON[e.reason])}: ${esc(m?.canonical_name ?? t.counterparty_name ?? t.raw_description)}, ${eur(t.amount, t.currency)}, ${delPagamento(t)}</h3>
       <p class="why">${esc(t.raw_description)}${t.card_holder ? ` · kort: ${esc(t.card_holder)}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</p>
       ${cand}${reqs}${cnd ? `<div class="cand">AI:n tror att det är <b>${esc(cnd.nome)}</b>${cnd.note ? `: ${esc(cnd.note.slice(0, 220))}${cnd.note.length > 220 ? "…" : ""}` : ""}${(cnd.fonti || []).length ? ` · <a href="${esc(cnd.fonti[0])}" target="_blank" rel="noopener">fonte</a>` : ""}</div>` : ""}
       <div class="row" style="margin-top:8px">${actions}</div>
@@ -1384,7 +1386,7 @@ async function viewSpese() {
       : r.kind ? `<span class="hint">non serve un documento</span>`
       : st ? `<span class="hint">${esc((REQ_STATE[st] ?? ["", "In attesa"])[1])}</span>`
       : `<a href="#/pag/${r.id}" class="hint">Ricevuta di pagamento</a>`;
-    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${dmy(r.booking_date)}${(() => { const w = [cardOf(r, last4Of.get(r.id)), accounts > 1 ? r.account?.label : ""].filter(Boolean).join(" · "); return w ? " · " + esc(w) : ""; })()}</span> · ${state}${contOn.get(tenant.id) && !r.kind ? ` · <a href="#/contesta/${r.id}" class="hint">Contesta</a>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
+    return `<li style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(who)}</b><br><span class="hint">${delPagamento(r)}${(() => { const w = [cardOf(r, last4Of.get(r.id)), accounts > 1 ? r.account?.label : ""].filter(Boolean).join(" · "); return w ? " · " + esc(w) : ""; })()}</span> · ${state}${contOn.get(tenant.id) && !r.kind ? ` · <a href="#/contesta/${r.id}" class="hint">Contesta</a>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(Math.abs(Number(r.amount)), r.currency || "EUR")}</b></span></li>`;
   }).join("");
   $("#sp").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(total)}</b><small>Speso nel mese</small></div><div class="tile good"><b>${withDoc}/${rows.length}</b><small>Med underlag</small></div></div>
     <ul style="list-style:none;padding:0;margin:12px 0 0">${items}</ul>
@@ -1804,6 +1806,12 @@ async function mappaVicini(c) {
   } catch (e) { console.warn("overpass", e); }
   return {};
 }
+// Il messaggio WhatsApp lo scrive il server nella lingua del negozio; lo manda il cliente. L'app iPhone apre WhatsApp solo con whatsapp://.
+const quiWa = (w) => {
+  const n = w.numero.replace(/\D/g, ""), t = encodeURIComponent(w.testo), web = `https://wa.me/${n}?text=${t}`;
+  return `<a class="btn" href="${esc(IOS_APP ? `whatsapp://send?phone=${n}&text=${t}` : web)}"${IOS_APP ? "" : ` target="_blank" rel="noopener"`} style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:10px 0 4px">Skicka på WhatsApp</a>
+    <p class="hint" style="margin:0">Meddelandet till ${esc(w.numero)} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.${IOS_APP ? ` <a href="${esc(web)}">Öppnas inte WhatsApp?</a>` : ""}</p>`;
+};
 let quiTimer = null, quiFinoA = 0;
 // «Tutto da solo»: ad app chiusa ci pensa l'app iPhone (dalla 1.2), con un permesso di 30 giorni che si rinnova aprendo questa pagina.
 const APP_AUTO = window.webkit?.messageHandlers?.gatebillAuto;
@@ -1843,7 +1851,7 @@ async function viewQui() {
   let invio = false;
   const avvisa = async (corpo, nome) => {
     if (invio) return;
-    if (quiDemo()) { $("#qList").innerHTML = ""; $("#qTxt").value = ""; return msg(`Demoföretag: med ett riktigt företag skulle ${nome} nu få begäran om faktura. Här skriver vi inte till någon.`, "ok"); }
+    if (quiDemo()) { $("#qList").innerHTML = ""; $("#qTxt").value = ""; return msg(`Demoföretag: med ett riktigt företag skulle ${nome} nu få begäran om faktura, och du skulle ha WhatsApp-meddelandet färdigskrivet. Här skriver vi inte till någon.`, "ok"); }
     invio = true;
     msg(`Meddelar ${nome}…`);
     try {
@@ -1907,23 +1915,24 @@ async function viewQui() {
 function quiStato(a) {
   const ora = (d) => new Date(d).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
   if (a.status === "annullato") return ["closed", "Avbrutet: du handlade inte"];
-  const vie = [a.pec_sent_at && "PEC", a.sent_at && "e-post", a.sms_sent_at && "sms"].filter(Boolean);
-  const primo = [a.pec_sent_at, a.sent_at, a.sms_sent_at].filter(Boolean).sort()[0];
+  const vie = [a.pec_sent_at && "PEC", a.sent_at && "e-post", a.sms_sent_at && "sms", a.called_at && "telefon"].filter(Boolean);
+  const primo = [a.pec_sent_at, a.sent_at, a.sms_sent_at, a.called_at].filter(Boolean).sort()[0];
   const via = vie.length > 1 ? vie.slice(0, -1).join(", ") + " och " + vie[vie.length - 1] : vie[0];
   if (a.paid_at) return ["closed", vie.length ? `Betalt. Butiken meddelades via ${via} kl. ${ora(primo)}` : "Betalt. Begäran skickas med beloppet"];
   if (a.status === "chiuso") return ["imported", "Avslutat: ingen betalning hittades"];
   if (vie.length) return ["closed", `Meddelad via ${via} kl. ${ora(primo)}`];
   if (a.status === "ricerca") return ["imported", "Söker butikens kontaktuppgifter…"];
-  return ["exception", "Inga kontaktuppgifter hittades: be om fakturan i kassan"];
+  return a.wa ? ["imported", "Ingen e-postadress hittades: använd WhatsApp här nedanför"] : ["exception", "Inga kontaktuppgifter hittades: vi försöker igen efter betalningen"];
 }
 async function quiMiei() {
   clearTimeout(quiTimer);
   const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
   const box = $("#qMiei"); if (!box) return;
   const l = r?.avvisi ?? [];
-  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${quando(a.created_at)}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
+  box.innerHTML = l.length ? `<h2>Dina meddelanden</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Jag handlade inte</button>` : ""}</div>`; }).join("")}` : "";
   box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Okej, butiken får inga fler meddelanden"); } catch (x) { toast(x.message); } quiMiei(); };
-  if (l.some((a) => a.status === "ricerca" && !a.paid_at) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
+  // Il numero può arrivare dopo l'email: per due minuti si continua a guardare.
+  if (l.some((a) => !a.paid_at && (a.status === "ricerca" || (a.status === "avvisato" && !a.wa && Date.now() - Date.parse(a.created_at) < 120000))) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
 }
 
 async function viewTaps() {

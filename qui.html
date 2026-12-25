@@ -18,6 +18,7 @@ main{max-width:560px;margin:0 auto;padding:20px 16px calc(24px + env(safe-area-i
 h1{font-size:22px;margin:0 0 12px}
 button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px;width:100%;cursor:pointer}
 button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink);font-weight:600}
+a.wa{display:block;text-align:center;text-decoration:none;background:var(--ink);color:var(--on-ink);border-radius:10px;padding:14px;font-weight:600;margin:0 0 6px}
 button:disabled{opacity:.5}
 ul{list-style:none;padding:0;margin:0}
 li button{text-align:left;margin:0 0 6px;overflow-wrap:anywhere}
@@ -49,7 +50,8 @@ const T = {
     bloccata: "La posizione è disattivata per Safari. Apri Impostazioni, poi Privacy e sicurezza, Localizzazione, Siti web di Safari, e scegli «Mentre usi l'app». Poi torna qui e tocca Riprova.",
     nonletta: "Non riesco a leggere la posizione. Riprova, oppure chiudi questa pagina e scrivi nell'app il negozio e la città.", scaduta: "Torna nell'app Gatebill e tocca di nuovo «Mostra i negozi vicini».",
     avviso: (n) => `Avviso ${n}…`, recapiti: (n) => `Cerco i recapiti di ${n}, di solito in meno di un minuto…`, fatto: (n) => `${n} è stato avvisato. Puoi pagare e chiudere questa pagina.`,
-    senza: (n) => `Non ho trovato i recapiti di ${n}: chiedi la fattura alla cassa.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
+    senza: (n) => `Non ho trovato i recapiti di ${n}: ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
+    wa: "Manda su WhatsApp", waNota: (n) => `Il messaggio al ${n} è già scritto, con i tuoi dati di fatturazione: tocca Invia prima di pagare.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
     solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Chiudi questa pagina e scrivi nell'app il negozio e la città.",
     metri: (m) => `a ${m} m`, tipi: { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" } },
   sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Tryck på butiken där du ska handla.", uno: "Är du här? Tryck för att meddela butiken.",
@@ -57,7 +59,8 @@ const T = {
     bloccata: "Platstjänsten är avstängd för Safari. Öppna Inställningar, sedan Integritet och säkerhet, Platstjänster, Safari-webbplatser, och välj ”När appen används”. Kom sedan tillbaka hit och tryck på Försök igen.",
     nonletta: "Det gick inte att läsa av platsen. Försök igen, eller stäng sidan och skriv butik och ort i appen.", scaduta: "Gå tillbaka till Gatebill-appen och tryck på ”Visa butiker i närheten” igen.",
     avviso: (n) => `Meddelar ${n}…`, recapiti: (n) => `Söker kontaktuppgifter till ${n}, det tar oftast mindre än en minut…`, fatto: (n) => `${n} har fått meddelandet. Du kan betala och stänga sidan.`,
-    senza: (n) => `Inga kontaktuppgifter hittades för ${n}: be om fakturan i kassan.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
+    senza: (n) => `Inga kontaktuppgifter hittades för ${n}: vi försöker igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
+    wa: "Skicka på WhatsApp", waNota: (n) => `Meddelandet till ${n} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
     solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Stäng sidan och skriv butik och ort i appen.",
     metri: (m) => `${m} m bort`, tipi: { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" } },
 }[lingua];
@@ -114,19 +117,33 @@ function daSolo(x) {
   b.onclick = () => { clearTimeout(t); $("lista").replaceChildren(); errore(T.fermato); };
   $("lista").replaceChildren(b);
 }
+// Il messaggio WhatsApp già scritto: lo manda il cliente.
+function mostraWa(w) {
+  const l = document.createElement("a"), p = document.createElement("p");
+  l.className = "wa"; l.href = `https://wa.me/${w.numero.replace(/\D/g, "")}?text=${encodeURIComponent(w.testo)}`; l.target = "_blank"; l.rel = "noopener"; l.textContent = T.wa;
+  p.className = "hint"; p.textContent = T.waNota(w.numero);
+  $("lista").replaceChildren(l, p);
+}
 async function avvisa(x, auto = false) {
   $("lista").querySelectorAll("button").forEach((b) => b.disabled = true);
   msg(T.avviso(x.nome)); scrollTo(0, 0);
   try {
     const { id } = await chiedi("avvisa", { ref: x.ref, auto });
     $("lista").replaceChildren(); msg(T.recapiti(x.nome));
+    let fatto = false;
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       const a = ((await chiedi("elenco", {}).catch(() => ({}))).avvisi || []).find((y) => y.id === id);
-      if (a && (a.sent_at || a.pec_sent_at || a.sms_sent_at)) return msg(T.fatto(x.nome), "ok");
-      if (a && a.status === "senza_contatto") return errore(T.senza(x.nome), false);
+      if (!a) continue;
+      if (a.wa) mostraWa(a.wa);
+      if (a.status === "senza_contatto") return a.wa ? msg(T.senzaWa(x.nome)) : errore(T.senza(x.nome), false);
+      if (a.sent_at || a.pec_sent_at || a.sms_sent_at || a.called_at) {
+        if (!fatto) msg(T.fatto(x.nome), "ok");
+        fatto = true;
+        if (a.wa || i > 28) return;   // il numero può arrivare dopo l'email: si guarda ancora un po'
+      }
     }
-    msg(T.lento);
+    if (!fatto) msg(T.lento);
   } catch (e) { $("lista").replaceChildren(); errore(e.message); }
 }
 $("ancora").onclick = cerca;
