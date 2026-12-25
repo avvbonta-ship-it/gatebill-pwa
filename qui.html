@@ -52,8 +52,8 @@ const T = {
     nessuno: "Nessun negozio trovato qui vicino. Chiudi questa pagina e scrivi nell'app il nome e la città.", riprova: "Riprova",
     bloccata: "La posizione è disattivata per Safari. Apri Impostazioni, poi Privacy e sicurezza, Localizzazione, Siti web di Safari, e scegli «Mentre usi l'app». Poi torna qui e tocca Riprova.",
     nonletta: "Non riesco a leggere la posizione. Riprova, oppure chiudi questa pagina e scrivi nell'app il negozio e la città.", scaduta: "Torna nell'app Gatebill e tocca di nuovo «Mostra i negozi vicini».",
-    avviso: (n) => `Avviso ${n}…`, recapiti: (n) => `Cerco i recapiti di ${n}, di solito in meno di un minuto…`, fatto: (n) => `${n} è stato avvisato. Puoi pagare e chiudere questa pagina.`,
-    senza: (n) => `Non ho trovato i recapiti di ${n}: ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
+    avviso: (n) => `Avviso ${n}…`, recapiti: (n) => `Cerco i recapiti di ${n}, di solito in uno o due minuti…`, fatto: (n) => `${n} è stato avvisato. Puoi pagare e chiudere questa pagina.`,
+    senza: (n) => `Non ho trovato i recapiti di ${n}. Chiudi questa pagina e scrivi nell'app il nome dell'insegna e la città, oppure ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
     waCerco: "WhatsApp: cerco il numero del negozio…", waNo: "WhatsApp: non ho trovato un cellulare di questo negozio.",
     wa: "Manda su WhatsApp", waNota: (n) => `Il messaggio al ${n} è già scritto, con i tuoi dati di fatturazione: tocca Invia prima di pagare.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
     solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Tocca «Altri negozi vicini», oppure chiudi questa pagina e scrivi nell'app il negozio e la città.",
@@ -63,8 +63,8 @@ const T = {
     nessuno: "Inga butiker hittades i närheten. Stäng sidan och skriv namn och ort i appen.", riprova: "Försök igen",
     bloccata: "Platstjänsten är avstängd för Safari. Öppna Inställningar, sedan Integritet och säkerhet, Platstjänster, Safari-webbplatser, och välj ”När appen används”. Kom sedan tillbaka hit och tryck på Försök igen.",
     nonletta: "Det gick inte att läsa av platsen. Försök igen, eller stäng sidan och skriv butik och ort i appen.", scaduta: "Gå tillbaka till Gatebill-appen och tryck på ”Visa butiker i närheten” igen.",
-    avviso: (n) => `Meddelar ${n}…`, recapiti: (n) => `Söker kontaktuppgifter till ${n}, det tar oftast mindre än en minut…`, fatto: (n) => `${n} har fått meddelandet. Du kan betala och stänga sidan.`,
-    senza: (n) => `Inga kontaktuppgifter hittades för ${n}: vi försöker igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
+    avviso: (n) => `Meddelar ${n}…`, recapiti: (n) => `Söker kontaktuppgifter till ${n}, det tar oftast en eller två minuter…`, fatto: (n) => `${n} har fått meddelandet. Du kan betala och stänga sidan.`,
+    senza: (n) => `Inga kontaktuppgifter hittades för ${n}. Stäng sidan och skriv namnet på skylten och orten i appen, annars försöker vi igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
     waCerco: "WhatsApp: söker butikens nummer…", waNo: "WhatsApp: jag hittade inget mobilnummer till butiken.",
     wa: "Skicka på WhatsApp", waNota: (n) => `Meddelandet till ${n} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
     solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Tryck på ”Fler butiker i närheten”, eller stäng sidan och skriv butik och ort i appen.",
@@ -175,17 +175,17 @@ async function avvisa(x, auto = false) {
     const { id } = await chiedi("avvisa", { ref: x.ref, auto });
     $("lista").replaceChildren(); msg(T.recapiti(x.nome)); $("altri").hidden = false;
     let fatto = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       const a = ((await chiedi("elenco", {}).catch(() => ({}))).avvisi || []).find((y) => y.id === id);
       if (mio !== giro) return;   // ha aperto l'elenco per un altro negozio
       if (!a) continue;
-      if (a.wa) mostraWa(a.wa); else if (a.status === "senza_contatto" || i > 28) notaWa(T.waNo); else if (a.status !== "ricerca") notaWa(T.waCerco);
+      if (a.wa) mostraWa(a.wa); else if (a.status === "senza_contatto" || i > 50) notaWa(T.waNo); else if (a.status !== "ricerca") notaWa(T.waCerco);
       if (a.status === "senza_contatto") return a.wa ? msg(T.senzaWa(x.nome)) : errore(T.senza(x.nome), false);
       if (a.sent_at || a.pec_sent_at || a.sms_sent_at || a.called_at) {
         if (!fatto) msg(T.fatto(x.nome), "ok");
         fatto = true;
-        if (a.wa || i > 28) return;   // il numero può arrivare dopo l'email: si guarda ancora un po'
+        if (a.wa || i > 50) return;   // il numero può arrivare dopo l'email: si guarda ancora un po'
       }
     }
     if (!fatto) msg(T.lento);

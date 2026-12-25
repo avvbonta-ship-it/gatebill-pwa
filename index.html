@@ -1872,7 +1872,7 @@ async function viewQui() {
     try {
       const r = await api("avvisa", { ...corpo, lingua: LANG }, { fn: FN_QUI });
       if (!$("#qMsg")) return;
-      msg(r.gia ? "Questo negozio è già stato avvisato: non serve altro." : `Cerco i recapiti di ${nome}, di solito in meno di un minuto. Se puoi, paga quando qui sotto leggi «Avvisato».`, "ok");
+      msg(r.gia ? "Questo negozio è già stato avvisato: non serve altro." : `Cerco i recapiti di ${nome}, di solito in uno o due minuti. Se puoi, paga quando qui sotto leggi «Avvisato».`, "ok");
       $("#qList").innerHTML = ""; $("#qTxt").value = ""; altriSu(!!coord);
       quiMiei();
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
@@ -1961,9 +1961,9 @@ function quiStato(a) {
   if (a.status === "chiuso") return ["imported", "Chiuso: nessun pagamento trovato"];
   if (vie.length) return ["closed", `Avvisato via ${via} alle ${ora(primo)}`];
   if (a.status === "ricerca") return ["imported", "Cerco i recapiti del negozio…"];
-  return a.wa ? ["imported", "Nessuna email trovata: usa WhatsApp qui sotto"] : ["exception", "Recapiti non trovati: ci riproviamo dopo il pagamento"];
+  return a.wa ? ["imported", "Nessuna email trovata: usa WhatsApp qui sotto"] : ["exception", "Recapiti non trovati: scrivi qui sopra il nome dell'insegna e la città, oppure ci riproviamo dopo il pagamento"];
 }
-const quiCerca = (a) => a.status === "ricerca" || (a.status === "avvisato" && !a.wa && Date.now() - Date.parse(a.created_at) < 120000);
+const quiCerca = (a) => a.status === "ricerca" || (a.status === "avvisato" && !a.wa && Date.now() - Date.parse(a.created_at) < 200000);
 async function quiMiei() {
   clearTimeout(quiTimer);
   const r = await api("elenco", {}, { fn: FN_QUI, quiet: true }).catch(() => null);
@@ -1971,7 +1971,7 @@ async function quiMiei() {
   const l = r?.avvisi ?? [];
   box.innerHTML = l.length ? `<h2>I tuoi avvisi</h2>${l.map((a) => { const [c, t] = quiStato(a); const aperto = !a.paid_at && !["annullato", "chiuso"].includes(a.status); return `<div class="card"><b>${esc(a.shop_name)}</b><span class="sub">${esc([a.shop_address, a.shop_city].filter(Boolean).join(", "))}${a.shop_address || a.shop_city ? " · " : ""}${new Date(a.created_at).toLocaleString(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span><p style="margin:8px 0 0"><span class="chip ${c}" style="white-space:normal">${esc(t)}</span></p>${a.wa ? quiWa(a.wa) : aperto ? `<p class="hint" style="margin:8px 0 0"><b>WhatsApp:</b> ${quiCerca(a) ? "cerco il numero del negozio…" : "non ho trovato un cellulare di questo negozio."}</p>` : ""}${aperto ? `<button data-no="${a.id}" style="margin-top:10px;min-height:44px">Non ho comprato</button>` : ""}</div>`; }).join("")}` : "";
   box.onclick = async (e) => { const b = e.target.closest("button[data-no]"); if (!b) return; b.disabled = true; try { await api("annulla", { id: b.dataset.no, lingua: LANG }, { fn: FN_QUI }); toast("Va bene, il negozio non riceverà altro"); } catch (x) { toast(x.message); } quiMiei(); };
-  // Il numero può arrivare dopo l'email: per due minuti si continua a guardare.
+  // Il numero può arrivare dopo l'email: per qualche minuto si continua a guardare.
   if (l.some((a) => !a.paid_at && quiCerca(a)) || Date.now() < quiFinoA) quiTimer = setTimeout(quiMiei, 5000);
 }
 
@@ -2487,7 +2487,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251510-c3cf30";
+const BUILD = "202612251523-5abab2";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
