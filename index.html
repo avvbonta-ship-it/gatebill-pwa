@@ -1882,6 +1882,24 @@ function sitoDi(s) {
   if (!x || /\s|^[^/]*@/.test(x)) return null;
   try { const h = new URL(/^https?:\/\//i.test(x) ? x : "https://" + x).hostname.toLowerCase().replace(/^www\./, ""); return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(h) ? h : null; } catch { return null; }
 }
+// «Compra online»: nell'app iPhone il negozio si apre dentro Gatebill, con gli stessi script dell'estensione. Si vede solo se l'app ha il ponte.
+const APP_NEGOZIO = window.webkit?.messageHandlers?.gatebillNegozio;
+const negoziRecenti = () => { try { const l = JSON.parse(localStorage.getItem("gb_negozi") ?? "[]"); return Array.isArray(l) ? l.filter((x) => sitoDi(x)).slice(0, 6) : []; } catch { return []; } };
+const quiCompra = () => APP_NEGOZIO ? `<div class="card" id="qCompra"><b>Compra online</b>
+    <p class="hint" style="margin:4px 0 8px">Apri il negozio da qui: Gatebill inserisce i dati per la fattura nell'ordine. Paghi tu, come sempre.</p>
+    <form id="qNegForm" class="row"><input type="text" id="qNeg" maxlength="2000" autocomplete="off" autocapitalize="none" enterkeyhint="go" placeholder="amazon.it, oppure il nome del negozio" aria-label="Negozio online" style="flex:1 1 200px;font-size:16px;min-height:44px"><button class="primary" style="min-height:44px">Apri</button></form>
+    <div id="qNegRec" class="row" style="margin-top:8px">${negoziRecenti().map((x) => `<button type="button" data-neg="${esc(x)}" style="min-height:44px">${esc(sitoDi(x))}</button>`).join("")}</div></div>` : "";
+function apriNegozio(testo) {
+  const t = String(testo ?? "").trim(); if (!t) return;
+  let url = "https://www.google.com/search?q=" + encodeURIComponent(t);
+  if (sitoDi(t)) {
+    url = (/https?:\/\/\S+/i.exec(t)?.[0] ?? "https://" + t).replace(/^http:/i, "https:");
+    // Con il suo «www»: qualche negozio senza non risponde.
+    const h = new URL(url).hostname.toLowerCase();
+    try { localStorage.setItem("gb_negozi", JSON.stringify([h, ...negoziRecenti().filter((x) => sitoDi(x) !== sitoDi(h))].slice(0, 6))); } catch { /* memoria piena */ }
+  }
+  APP_NEGOZIO.postMessage({ azione: "apri", url });
+}
 /** La stessa richiesta di estensione/campi.js: un solo ordine, senza partita IVA nell'account Amazon. */
 function richiestaAmazon(d) {
   const it = (d.country || "IT") === "IT", piva = it ? d.piva : d.country === "SE" ? `SE${String(d.piva ?? "").replace(/\D/g, "")}01` : d.piva;
@@ -1906,11 +1924,16 @@ async function viewQui() {
       <button id="qAltri" hidden style="width:100%;min-height:48px">Altri negozi vicini, fino a 500 metri</button>
       <p class="hint" style="margin:12px 0 0">La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
+    ${quiCompra()}
     ${quiSafari()}
     <div id="qAuto"></div>
     <div id="qMiei"></div>`;
   if (!quiDemo()) APP_AUTO?.postMessage({ azione: "stato" });
   APP_ACQUISTI?.postMessage({ azione: "stato" });
+  if (APP_NEGOZIO) {
+    $("#qNegForm").onsubmit = (e) => { e.preventDefault(); apriNegozio($("#qNeg").value); };
+    $("#qNegRec").onclick = (e) => { const b = e.target.closest("button[data-neg]"); if (b) apriNegozio(b.dataset.neg); };
+  }
   const msg = (t, k = "info") => { const el = $("#qMsg"); if (el) el.innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
   let invio = false;
   const avvisa = async (corpo, nome) => {
@@ -2558,7 +2581,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251734-11a103";
+const BUILD = "202612251823-4990d1";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
