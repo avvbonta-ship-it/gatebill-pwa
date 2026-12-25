@@ -1862,6 +1862,29 @@ window.gatebillAcquistiStato = (s) => {
   $("#qSafariVai").onclick = () => APP_ACQUISTI.postMessage({ azione: "impostazioni" });
 };
 let estDati = null, estPer = "";
+// Chi ordina: nome, telefono ed email da scrivere nell'ordine. Sono della persona, non dell'azienda: stanno nel suo accesso e i colleghi non li vedono.
+const contatti = () => { const c = session?.user?.user_metadata?.ordini ?? {}; return Object.fromEntries(["rnome", "cognome", "tel", "email"].map((k) => [k, typeof c[k] === "string" && c[k] ? c[k] : null])); };
+const quiContatti = () => {
+  if (!APP_NEGOZIO && !APP_ACQUISTI) return "";
+  const c = contatti(), campo = (k, l, x) => `<label for="qC_${k}">${l}</label><input id="qC_${k}" value="${esc(c[k] ?? "")}" ${x} style="width:100%;font-size:16px;min-height:44px">`;
+  return `<details class="card" id="qContatti"${c.rnome ? "" : " open"}><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600">Vem som beställer på nätet</summary>
+    <p class="hint" style="margin:4px 0 0">Jag fyller i dem i tomma fält i beställningen när butiken frågar. Bara du använder dem, dina kollegor ser dem inte.</p>
+    <form id="qContForm">${campo("rnome", "Förnamn", 'type="text" autocomplete="given-name" maxlength="60"')}${campo("cognome", "Efternamn", 'type="text" autocomplete="family-name" maxlength="60"')}${campo("tel", "Telefon", 'type="text" inputmode="tel" autocomplete="tel" maxlength="25"')}${campo("email", "E-post för orderbekräftelsen", 'type="email" autocomplete="email" maxlength="120"')}
+    <button class="primary" style="width:100%;min-height:48px;margin-top:12px">Spara kontaktuppgifterna</button></form><div id="qContMsg" role="status"></div></details>`;
+};
+async function salvaContatti(e) {
+  e.preventDefault();
+  const b = e.target.querySelector("button"), dire = (t, k) => { const m = $("#qContMsg"); if (m) m.innerHTML = `<div class="msg ${k}">${esc(t)}</div>`; };
+  const ordini = Object.fromEntries(["rnome", "cognome", "tel", "email"].map((k) => [k, $("#qC_" + k).value.trim()]));
+  b.disabled = true;
+  try {
+    const { data, error } = await sb.auth.updateUser({ data: { ordini } });
+    if (error) throw error;
+    if (session && data?.user) session.user = data.user;
+    if (estDati) { Object.assign(estDati, contatti()); estManda(); } else { estPer = ""; await estAggiorna(); }
+    dire("Kontaktuppgifterna är sparade. De gäller från nästa butik du öppnar.", "ok");
+  } catch (x) { dire(x.message || "Det gick inte att spara: försök igen.", "err"); } finally { b.disabled = false; }
+}
 function estManda() { APP_ACQUISTI?.postMessage({ azione: "dati", dati: estDati }); window.postMessage({ gatebill: "dati", dati: estDati }, location.origin); }
 window.addEventListener("message", (e) => { if (e.source === window && e.origin === location.origin && e.data?.gatebill === "chiedi" && estPer) estManda(); });
 async function estAggiorna() {
@@ -1873,7 +1896,7 @@ async function estAggiorna() {
   const permesso = t && !quiDemo() ? (await api("lascia", { online: true, lingua: LANG }, { fn: FN_QUI, quiet: true }).catch(() => null))?.lascia ?? null : null;
   if (per !== estPer) return;
   if (!t) { estPer = ""; return; }
-  estDati = { nome: t.name, tipo: t.kind === "person" ? "person" : "company", piva: t.piva, cf: t.cf, indirizzo: t.address, cap: t.cap, citta: t.city, provincia: t.province, paese: t.country || "IT", sdi: t.sdi_code, pec: t.pec, permesso };
+  estDati = { nome: t.name, tipo: t.kind === "person" ? "person" : "company", piva: t.piva, cf: t.cf, indirizzo: t.address, cap: t.cap, citta: t.city, provincia: t.province, paese: t.country || "IT", sdi: t.sdi_code, pec: t.pec, ...contatti(), permesso };
   estManda();
 }
 /** Un link o un dominio (anche dal pulsante «Condividi»): è un negozio online. */
@@ -1925,11 +1948,13 @@ async function viewQui() {
       <p class="hint" style="margin:12px 0 0">Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
     ${quiCompra()}
+    ${quiContatti()}
     ${quiSafari()}
     <div id="qAuto"></div>
     <div id="qMiei"></div>`;
   if (!quiDemo()) APP_AUTO?.postMessage({ azione: "stato" });
   APP_ACQUISTI?.postMessage({ azione: "stato" });
+  if ($("#qContForm")) $("#qContForm").onsubmit = salvaContatti;
   if (APP_NEGOZIO) {
     $("#qNegForm").onsubmit = (e) => { e.preventDefault(); apriNegozio($("#qNeg").value); };
     $("#qNegRec").onclick = (e) => { const b = e.target.closest("button[data-neg]"); if (b) apriNegozio(b.dataset.neg); };
@@ -2581,7 +2606,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251823-4990d1";
+const BUILD = "202612252328-652059";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
