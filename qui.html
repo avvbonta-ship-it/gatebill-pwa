@@ -20,6 +20,8 @@ button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var
 button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink);font-weight:600}
 a.wa{display:block;text-align:center;text-decoration:none;background:var(--ink);color:var(--on-ink);border-radius:10px;padding:14px;font-weight:600;margin:0 0 6px}
 button:disabled{opacity:.5}
+input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px;width:100%;margin:0 0 8px}
+#altri{margin-top:8px}
 ul{list-style:none;padding:0;margin:0}
 li button{text-align:left;margin:0 0 6px;overflow-wrap:anywhere}
 .sub{display:block;color:var(--muted);font-size:13px}
@@ -35,6 +37,7 @@ li button{text-align:left;margin:0 0 6px;overflow-wrap:anywhere}
   <div id="msg" class="msg" role="status"></div>
   <button id="ancora" class="primary" hidden></button>
   <div id="lista"></div>
+  <button id="altri" hidden></button>
   <p class="hint"><span id="nota"></span> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
 </main>
 <script>
@@ -53,7 +56,8 @@ const T = {
     senza: (n) => `Non ho trovato i recapiti di ${n}: ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
     waCerco: "WhatsApp: cerco il numero del negozio…", waNo: "WhatsApp: non ho trovato un cellulare di questo negozio.",
     wa: "Manda su WhatsApp", waNota: (n) => `Il messaggio al ${n} è già scritto, con i tuoi dati di fatturazione: tocca Invia prima di pagare.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
-    solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Chiudi questa pagina e scrivi nell'app il negozio e la città.",
+    solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Tocca «Altri negozi vicini», oppure chiudi questa pagina e scrivi nell'app il negozio e la città.",
+    altri: "Altri negozi vicini, fino a 500 metri", cercoAltri: "Cerco i negozi fino a 500 metri…", scegli: "Tocca il negozio dove stai andando: scrivo solo a quello.", filtro: "Cerca per nome", niente: "Nessun negozio con questo nome. Chiudi questa pagina e scrivilo nell'app con la città.",
     metri: (m) => `a ${m} m`, tipi: { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" } },
   sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Tryck på butiken där du ska handla.", uno: "Är du här? Tryck för att meddela butiken.",
     nessuno: "Inga butiker hittades i närheten. Stäng sidan och skriv namn och ort i appen.", riprova: "Försök igen",
@@ -63,11 +67,12 @@ const T = {
     senza: (n) => `Inga kontaktuppgifter hittades för ${n}: vi försöker igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
     waCerco: "WhatsApp: söker butikens nummer…", waNo: "WhatsApp: jag hittade inget mobilnummer till butiken.",
     wa: "Skicka på WhatsApp", waNota: (n) => `Meddelandet till ${n} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
-    solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Stäng sidan och skriv butik och ort i appen.",
+    solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Tryck på ”Fler butiker i närheten”, eller stäng sidan och skriv butik och ort i appen.",
+    altri: "Fler butiker i närheten, upp till 500 meter", cercoAltri: "Söker butiker inom 500 meter…", scegli: "Tryck på butiken dit du är på väg: jag skriver bara till den.", filtro: "Sök på namn", niente: "Ingen butik med det namnet. Stäng sidan och skriv namn och ort i appen.",
     metri: (m) => `${m} m bort`, tipi: { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" } },
 }[lingua];
 const $ = (id) => document.getElementById(id);
-$("titolo").textContent = T.titolo; $("nota").textContent = T.nota; $("ancora").textContent = T.riprova;
+$("titolo").textContent = T.titolo; $("nota").textContent = T.nota; $("ancora").textContent = T.riprova; $("altri").textContent = T.altri;
 const msg = (t, k = "") => { $("msg").textContent = t; $("msg").className = "msg " + k; };
 const errore = (t, riprova = true) => { msg(t, "err"); $("ancora").hidden = !riprova; };
 async function chiedi(cosa, corpo) {
@@ -78,19 +83,32 @@ async function chiedi(cosa, corpo) {
   return d;
 }
 // I negozi attorno, chiesti alla mappa dal telefono: ai server il servizio risponde spesso di no.
-async function mappaVicini(c) {
-  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
+async function mappaVicini(c, largo) {
+  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = largo ? 500 : Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
   const prendi = async (u, o) => { const x = await fetch(u, { ...o, signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error(x.status); return x.json(); };
-  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${chiavi.map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${(largo || chiavi).map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  if (largo) return {};
   try {
     const d = await prendi("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:8];is_in(${lat},${lon})->.a;area.a["ISO3166-1"];out tags;(${chiavi.map((k) => `nwr(around:${raggio},${lat},${lon})[${k}][~"^(name|brand|operator)$"~"."];`).join("")});out center tags 100;` }) });
     if (d.elements.length) return { elements: d.elements };
   } catch (e) { console.warn("overpass", e); }
   return {};
 }
+// Tutti i negozi fino a 500 metri. La mappa ne dà 50 per volta: si chiede per gruppi, così in centro i bar non nascondono i ristoranti.
+const LARGO = [["restaurant", "cafe", "bar", "fast_food", "pub", "ice_cream"].map((k) => "amenity:" + k), ["shop", "amenity:pharmacy", "amenity:fuel"], ["hotel", "hostel", "guest_house", "motel", "apartment", "camp_site"].map((k) => "tourism:" + k).concat("craft", "office")];
+async function tuttiVicini(c, chiedi) {
+  let parti = (await Promise.all(LARGO.map((g) => mappaVicini(c, g)))).filter((x) => x.photon);
+  if (!parti.length) parti = [await mappaVicini(c)];
+  const visti = new Set();
+  return (await Promise.all(parti.map(chiedi))).flatMap((r) => r.posti).sort((a, b) => (a.metri ?? 1e9) - (b.metri ?? 1e9))
+    .filter((x) => { const k = [x.nome, x.indirizzo, x.metri].join("|"); return !visti.has(k) && visti.add(k); });
+}
+// La posizione di adesso: tra il primo elenco e questo il cliente può aver camminato.
+const doveSono = (prima) => new Promise((ok) => { const t = setTimeout(() => ok(prima), 6000), f = (c) => { clearTimeout(t); ok(c); }; navigator.geolocation.getCurrentPosition((p) => f(p.coords), () => f(prima), { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }); });
+const senzaAccenti = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function cerca() {
   if (!biglietto) return errore(T.scaduta, false);
-  $("ancora").hidden = true; $("lista").replaceChildren(); msg(T.cerco);
+  $("ancora").hidden = true; $("altri").hidden = true; $("lista").replaceChildren(); msg(T.cerco);
   let finito = false;
   const fine = (f) => (x) => { if (finito) return; finito = true; clearTimeout(scade); f(x); };
   const no = fine((e) => errore(e && e.code === 1 ? T.bloccata : T.nonletta));
@@ -99,24 +117,46 @@ function cerca() {
   navigator.geolocation.getCurrentPosition(fine(async (p) => {
     try {
       const { posti, uno } = await chiedi("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, ...await mappaVicini(p.coords) });
-      if (!posti.length) return errore(T.nessuno);
+      coord = p.coords;
+      if (!posti.length) return altri();
+      $("altri").hidden = false;
       if (uno) return daSolo(posti[0]);
-      msg(posti.length === 1 ? T.uno : T.tocca);
-      const ul = document.createElement("ul");
-      for (const x of posti) {
-        const li = document.createElement("li"), b = document.createElement("button"), n = document.createElement("b"), s = document.createElement("span");
-        n.textContent = x.nome; s.className = "sub"; s.textContent = [T.tipi[x.tipo], x.indirizzo, x.metri != null ? T.metri(x.metri) : ""].filter(Boolean).join(" · ");
-        b.append(n, s); b.onclick = () => avvisa(x); li.append(b); ul.append(li);
-      }
-      $("lista").replaceChildren(ul);
+      msg(posti.length === 1 ? T.uno : T.tocca); mostra(posti);
     } catch (e) { errore(e.message); }
   }), no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 }
+function mostra(posti) {
+  const ul = document.createElement("ul"), pezzi = [ul];
+  for (const x of posti) {
+    const li = document.createElement("li"), b = document.createElement("button"), n = document.createElement("b"), s = document.createElement("span");
+    n.textContent = x.nome; s.className = "sub"; s.textContent = [T.tipi[x.tipo], x.indirizzo, x.metri != null ? T.metri(x.metri) : ""].filter(Boolean).join(" · ");
+    b.append(n, s); b.onclick = () => avvisa(x); li.append(b); ul.append(li);
+  }
+  if (posti.length > 8) {
+    const c = document.createElement("input"), v = document.createElement("p");
+    c.type = "search"; c.placeholder = T.filtro; c.setAttribute("aria-label", T.filtro); c.autocomplete = "off"; v.className = "hint"; v.textContent = T.niente; v.hidden = true;
+    c.oninput = () => { const t = senzaAccenti(c.value.trim()); let n = 0; [...ul.children].forEach((li, i) => { li.hidden = !senzaAccenti(posti[i].nome).includes(t); if (!li.hidden) n++; }); v.hidden = n > 0; };
+    pezzi.unshift(c); pezzi.push(v);
+  }
+  $("lista").replaceChildren(...pezzi);
+}
+// Il cliente si sta spostando: sceglie dove sta andando. Aprire l'elenco ferma l'avviso automatico.
+let coord = null, solo = 0, giro = 0;
+async function altri() {
+  clearTimeout(solo); giro++;
+  $("altri").hidden = true; $("ancora").hidden = true; $("lista").replaceChildren(); msg(T.cercoAltri);
+  try {
+    const c = coord = await doveSono(coord);
+    const posti = await tuttiVicini(c, (m) => chiedi("vicini", { lat: c.latitude, lon: c.longitude, precisione: 420, ...m }));
+    if (!posti.length) return errore(T.nessuno);
+    msg(T.scegli); mostra(posti);
+  } catch (e) { errore(e.message); $("altri").hidden = false; }
+}
 // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
 function daSolo(x) {
-  const b = document.createElement("button"), t = setTimeout(() => avvisa(x, true), 5000);
+  const b = document.createElement("button"); solo = setTimeout(() => avvisa(x, true), 5000);
   msg(T.solo(x.nome)); b.textContent = T.ferma; b.className = "no";
-  b.onclick = () => { clearTimeout(t); $("lista").replaceChildren(); errore(T.fermato); };
+  b.onclick = () => { clearTimeout(solo); $("lista").replaceChildren(); errore(T.fermato); };
   $("lista").replaceChildren(b);
 }
 // Il messaggio WhatsApp già scritto: lo manda il cliente.
@@ -129,14 +169,16 @@ function mostraWa(w) {
 function notaWa(t) { const p = document.createElement("p"); p.className = "hint"; p.textContent = t; $("lista").replaceChildren(p); }
 async function avvisa(x, auto = false) {
   $("lista").querySelectorAll("button").forEach((b) => b.disabled = true);
+  const mio = ++giro; $("altri").hidden = true;
   msg(T.avviso(x.nome)); scrollTo(0, 0);
   try {
     const { id } = await chiedi("avvisa", { ref: x.ref, auto });
-    $("lista").replaceChildren(); msg(T.recapiti(x.nome));
+    $("lista").replaceChildren(); msg(T.recapiti(x.nome)); $("altri").hidden = false;
     let fatto = false;
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       const a = ((await chiedi("elenco", {}).catch(() => ({}))).avvisi || []).find((y) => y.id === id);
+      if (mio !== giro) return;   // ha aperto l'elenco per un altro negozio
       if (!a) continue;
       if (a.wa) mostraWa(a.wa); else if (a.status === "senza_contatto" || i > 28) notaWa(T.waNo); else if (a.status !== "ricerca") notaWa(T.waCerco);
       if (a.status === "senza_contatto") return a.wa ? msg(T.senzaWa(x.nome)) : errore(T.senza(x.nome), false);
@@ -147,8 +189,9 @@ async function avvisa(x, auto = false) {
       }
     }
     if (!fatto) msg(T.lento);
-  } catch (e) { $("lista").replaceChildren(); errore(e.message); }
+  } catch (e) { $("lista").replaceChildren(); errore(e.message); $("altri").hidden = false; }
 }
+$("altri").onclick = altri;
 $("ancora").onclick = cerca;
 cerca();
 </script>

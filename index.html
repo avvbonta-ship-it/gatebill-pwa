@@ -1796,16 +1796,29 @@ const QUI_ESEMPI = [{ ref: "demo/1", nome: "Trattoria da Mario", tipo: "food", i
 const quiCard = () => quiOk() ? `<a href="#/qui" class="btn" style="display:block;text-align:center;background:var(--ink);color:var(--on-ink);border-color:var(--ink);padding:14px;font-weight:600;margin:0 0 12px">Sto comprando qui</a>` : "";
 const QUI_TIPO = { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" };
 // I negozi attorno, chiesti alla mappa dal telefono: ai server il servizio risponde spesso di no.
-async function mappaVicini(c) {
-  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
+async function mappaVicini(c, largo) {
+  const lat = c.latitude.toFixed(5), lon = c.longitude.toFixed(5), raggio = largo ? 500 : Math.round(Math.min(400, Math.max(200, (c.accuracy || 0) + 80))), chiavi = ["shop", "amenity", "tourism", "craft", "office"];
   const prendi = async (u, o) => { const x = await fetch(u, { ...o, signal: AbortSignal.timeout(9000) }); if (!x.ok) throw new Error(x.status); return x.json(); };
-  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${chiavi.map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  try { return { photon: (await prendi(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${raggio / 1000}&limit=50&lang=default&dedupe=0${(largo || chiavi).map((k) => "&osm_tag=" + k).join("")}`)).features }; } catch (e) { console.warn("photon", e); }
+  if (largo) return {};
   try {
     const d = await prendi("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:8];is_in(${lat},${lon})->.a;area.a["ISO3166-1"];out tags;(${chiavi.map((k) => `nwr(around:${raggio},${lat},${lon})[${k}][~"^(name|brand|operator)$"~"."];`).join("")});out center tags 100;` }) });
     if (d.elements.length) return { elements: d.elements };
   } catch (e) { console.warn("overpass", e); }
   return {};
 }
+// Tutti i negozi fino a 500 metri. La mappa ne dà 50 per volta: si chiede per gruppi, così in centro i bar non nascondono i ristoranti.
+const LARGO = [["restaurant", "cafe", "bar", "fast_food", "pub", "ice_cream"].map((k) => "amenity:" + k), ["shop", "amenity:pharmacy", "amenity:fuel"], ["hotel", "hostel", "guest_house", "motel", "apartment", "camp_site"].map((k) => "tourism:" + k).concat("craft", "office")];
+async function tuttiVicini(c, chiedi) {
+  let parti = (await Promise.all(LARGO.map((g) => mappaVicini(c, g)))).filter((x) => x.photon);
+  if (!parti.length) parti = [await mappaVicini(c)];
+  const visti = new Set();
+  return (await Promise.all(parti.map(chiedi))).flatMap((r) => r.posti).sort((a, b) => (a.metri ?? 1e9) - (b.metri ?? 1e9))
+    .filter((x) => { const k = [x.nome, x.indirizzo, x.metri].join("|"); return !visti.has(k) && visti.add(k); });
+}
+// La posizione di adesso: tra il primo elenco e questo il cliente può aver camminato.
+const doveSono = (prima) => new Promise((ok) => { const t = setTimeout(() => ok(prima), 6000), f = (c) => { clearTimeout(t); ok(c); }; navigator.geolocation.getCurrentPosition((p) => f(p.coords), () => f(prima), { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }); });
+const senzaAccenti = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 // Il messaggio WhatsApp lo scrive il server nella lingua del negozio; lo manda il cliente. L'app iPhone apre WhatsApp solo con whatsapp://.
 const quiWa = (w) => {
   const n = w.numero.replace(/\D/g, ""), t = encodeURIComponent(w.testo), web = `https://wa.me/${n}?text=${t}`;
@@ -1843,6 +1856,7 @@ async function viewQui() {
       <label for="qTxt">Oppure scrivi o detta il negozio e la città</label>
       <form id="qForm" class="row"><input type="text" id="qTxt" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Trattoria da Mario, Tortona" style="flex:1 1 200px;font-size:16px;min-height:44px"><button id="qInvia" style="min-height:44px">Avvisa</button></form>
       <div id="qMsg" role="status"></div><div id="qList"></div>
+      <button id="qAltri" hidden style="width:100%;min-height:48px">Altri negozi vicini, fino a 500 metri</button>
       <p class="hint" style="margin:12px 0 0">La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
     </div>
     <div id="qAuto"></div>
@@ -1859,7 +1873,7 @@ async function viewQui() {
       const r = await api("avvisa", { ...corpo, lingua: LANG }, { fn: FN_QUI });
       if (!$("#qMsg")) return;
       msg(r.gia ? "Questo negozio è già stato avvisato: non serve altro." : `Cerco i recapiti di ${nome}, di solito in meno di un minuto. Se puoi, paga quando qui sotto leggi «Avvisato».`, "ok");
-      $("#qList").innerHTML = ""; $("#qTxt").value = "";
+      $("#qList").innerHTML = ""; $("#qTxt").value = ""; altriSu(!!coord);
       quiMiei();
     } catch (e) { msg(e.message, "err"); } finally { invio = false; }
   };
@@ -1868,7 +1882,31 @@ async function viewQui() {
   const daSolo = (x) => {
     $("#qMsg").innerHTML = `<div class="msg info">Sei da <b>${esc(x.nome)}</b>: tra 5 secondi chiedo la fattura.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Non è qui, ferma</button>`;
     const t = setTimeout(() => { if ($("#qFerma")) avvisa({ ref: x.ref, auto: true }, x.nome); }, 5000);
-    $("#qFerma").onclick = () => { clearTimeout(t); msg("Fermato: non ho scritto a nessuno. Puoi scrivere qui sopra il negozio e la città."); };
+    $("#qFerma").onclick = () => { clearTimeout(t); msg("Fermato: non ho scritto a nessuno. Tocca «Altri negozi vicini», oppure scrivi qui sopra il negozio e la città."); };
+  };
+  let coord = null;   // dove eravamo al primo elenco
+  const altriSu = (su) => { if ($("#qAltri")) $("#qAltri").hidden = !su; };
+  const mostra = (posti) => {
+    $("#qList").innerHTML = `${posti.length > 8 ? `<input type="text" id="qCerca" enterkeyhint="search" autocomplete="off" placeholder="Cerca per nome" aria-label="Cerca per nome" style="width:100%;font-size:16px;min-height:44px;margin:0 0 8px">` : ""}<ul style="list-style:none;padding:0;margin:0">${posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? "a " + x.metri + " m" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul><p class="hint" id="qNiente" hidden>Nessun negozio con questo nome: scrivilo qui sopra con la città.</p>`;
+    $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
+    if ($("#qCerca")) $("#qCerca").oninput = (e) => {
+      const t = senzaAccenti(e.target.value.trim()); let n = 0;
+      $("#qList").querySelectorAll("li").forEach((li, i) => { li.hidden = !senzaAccenti(posti[i].nome).includes(t); if (!li.hidden) n++; });
+      $("#qNiente").hidden = n > 0;
+    };
+  };
+  // Il cliente si sta spostando: sceglie dove sta andando. Aprire l'elenco ferma l'avviso automatico (sparisce «Non è qui, ferma»).
+  $("#qAltri").onclick = async () => {
+    if (invio) return;
+    msg("Cerco i negozi fino a 500 metri…"); $("#qList").innerHTML = ""; altriSu(false);
+    try {
+      const c = coord = await doveSono(coord);
+      const l = await tuttiVicini(c, (m) => api("vicini", { lat: c.latitude, lon: c.longitude, precisione: 420, lingua: LANG, ...m }, { fn: FN_QUI })).catch((e) => { if (quiDemo()) return []; throw e; });
+      if (!$("#qList")) return;
+      const posti = l.length || !quiDemo() ? l : QUI_ESEMPI;
+      if (!posti.length) return msg("Nessun negozio trovato qui vicino: scrivi il nome e la città.");
+      msg("Tocca il negozio dove stai andando: scrivo solo a quello."); mostra(posti);
+    } catch (e) { msg(e.message, "err"); altriSu(true); }
   };
   const bloccata = () => {
     const el = $("#qMsg"); if (!el) return;
@@ -1888,7 +1926,7 @@ async function viewQui() {
   const vicini = () => {
     if (IOS_SENZA_POSIZIONE) return inSafari();
     if (!navigator.geolocation) return msg("Qui la posizione non è disponibile: scrivi il negozio e la città.", "err");
-    $("#qPos").disabled = true; msg("Cerco i negozi vicini…");
+    $("#qPos").disabled = true; altriSu(false); msg("Cerco i negozi vicini…");
     let finito = false;
     const fine = (f) => (x) => { if (finito) return; finito = true; clearTimeout(scade); if ($("#qPos")) { $("#qPos").disabled = false; f(x); } };
     const no = fine((e) => e?.code === 1 ? bloccata() : msg("Non riesco a leggere la posizione: riprova, oppure scrivi il negozio e la città.", "err"));
@@ -1899,13 +1937,13 @@ async function viewQui() {
         const chiedi = async () => api("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, lingua: LANG, ...await mappaVicini(p.coords) }, { fn: FN_QUI });
         const r = quiDemo() ? await chiedi().catch(() => ({ posti: [] })) : await chiedi();
         if (!$("#qList")) return;
+        coord = p.coords; altriSu(true); $("#qList").innerHTML = "";
         const esempi = quiDemo() && !r.posti.length;
         if (esempi) r.posti = QUI_ESEMPI;
-        if (!r.posti.length) return msg("Nessun negozio trovato qui vicino: scrivi il nome e la città.");
+        if (!r.posti.length) return $("#qAltri").onclick();
         if (r.uno) return daSolo(r.posti[0]);
         msg(esempi ? "Qui vicino non ho trovato negozi: ecco tre esempi. Tocca un negozio per provare." : r.posti.length === 1 ? "Sei qui? Tocca per avvisare." : "Tocca il negozio dove stai per comprare.");
-        $("#qList").innerHTML = `<ul style="list-style:none;padding:0;margin:0">${r.posti.map((x, i) => `<li><button data-i="${i}" style="width:100%;text-align:left;margin:0 0 6px;padding:12px;min-height:48px"><b>${esc(x.nome)}</b><span class="sub">${esc([QUI_TIPO[x.tipo] ?? "", x.indirizzo, x.metri != null ? "a " + x.metri + " m" : ""].filter(Boolean).join(" · "))}</span></button></li>`).join("")}</ul>`;
-        $("#qList").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const x = r.posti[+b.dataset.i]; avvisa({ ref: x.ref }, x.nome); } };
+        mostra(r.posti);
       } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
     }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   };
@@ -2449,7 +2487,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612251507-275cf8";
+const BUILD = "202612251510-c3cf30";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
