@@ -108,6 +108,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/abbonamenti" id="navAbb" hidden>Abbonamenti</a>
     <a href="#/disdette" id="navDis" hidden>Disdette</a>
     <a href="#/contestazioni" id="navCont" hidden>Contestazioni</a>
+    <a href="#/crediti" id="navCred" hidden>Chi ti deve soldi</a>
     <a href="#/documenti">Documenti</a>
     <a href="#/tocchi" data-it>Tocchi</a>
     <a href="#/importa" data-co>Importa</a>
@@ -134,6 +135,7 @@ const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto 
 const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
 const FN_CONT = `${SUPABASE_URL}/functions/v1/gatebill-contestazioni`; // contestazioni degli addebiti per PEC, dietro l'interruttore della funzione
 const FN_QUI = `${SUPABASE_URL}/functions/v1/gatebill-qui`; // «Sto comprando qui»: l'esercente avvisato prima del pagamento
+const FN_CRED = `${SUPABASE_URL}/functions/v1/gatebill-crediti`; // fatture emesse e non incassate, dietro l'interruttore della funzione
 const FN_ACCOUNT = `${SUPABASE_URL}/functions/v1/gatebill-account`; // registrazione aziende, operazioni, notifiche SdI, eliminazione account
 // Informativa e condizioni: sempre raggiungibili (accesso, impostazioni, account), come chiede Apple.
 const legalLinks = () => `<a href="https://gatebill.it/privacy.html" target="_blank" rel="noopener">Informativa privacy</a> · <a href="https://gatebill.it/condizioni.html" target="_blank" rel="noopener">Condizioni</a>`;
@@ -2515,6 +2517,132 @@ async function viewAccount() {
   };
 }
 
+// ------------------------------------------------------------------ crediti: chi ti deve soldi (solo aziende)
+// Le fatture emesse e non incassate, gli incassi abbinati da soli e il sollecito già scritto (funzione gatebill-crediti,
+// calcoli e testi in gatebill-crediti/crediti.ts). Gatebill non scrive ai debitori: il messaggio lo manda il cliente a nome suo.
+// Dietro un interruttore spento per difetto (app_assets.crediti = 'on', o tenants.settings.crediti = true).
+const crOn = new Map();   // tenant.id → true/false
+const crApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: FN_CRED, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+function credFlag() {
+  const el = $("#navCred");
+  if (!tenant || tenant.kind !== "company" || LANG !== "it") { el.hidden = true; return; }
+  if (crOn.has(tenant.id)) { el.hidden = !crOn.get(tenant.id); return; }
+  el.hidden = true;
+  const id = tenant.id;
+  crOn.set(id, false);
+  api("stato", { tenant_id: id }, { fn: FN_CRED, method: "GET", quiet: true })
+    .then((r) => { crOn.set(id, r.enabled === true); if (tenant?.id === id) el.hidden = !crOn.get(id); })
+    .catch(() => {});   // funzione non pubblicata: tutto resta spento
+}
+const CR_TONO = { cortese: "Promemoria gentile", fermo: "Sollecito", mora: "Messa in mora" };
+const CR_CANALE = { email: "email", pec: "PEC", raccomandata: "raccomandata", altro: "altro" };
+const crChip = (c) => {
+  const s = c.situazione;
+  if (c.status === "check" && s.stato !== "pagata") return `<span class="chip exception">Da controllare</span>`;
+  if (c.status === "disputed") return `<span class="chip exception">Contestata</span>`;
+  if (c.status === "waived") return `<span class="chip imported">Chiusa</span>`;
+  if (s.stato === "pagata") return `<span class="chip closed">Pagata</span>`;
+  return s.stato === "scaduta" ? `<span class="chip bad">Scaduta da ${s.giorni} ${s.giorni === 1 ? "giorno" : "giorni"}</span>` : `<span class="chip imported">Scade il ${dmy(s.prossima_scadenza)}</span>`;
+};
+const crPasso = (c) => {
+  const p = c.passo;
+  if (CR_TONO[p.azione]) return `Da fare: ${CR_TONO[p.azione].toLowerCase()}`;
+  if (p.azione === "avvocato") return "Da fare: passare all'avvocato";
+  return p.azione === "aspetta" ? `Aspetta fino al ${dmy(p.dal)}` : "";
+};
+const crProposte = (c) => c.proposte.map((p) => `<div class="msg info" style="flex:1 0 100%"><b>${p.inflow_key.startsWith("nc:") ? `Questa nota di credito annulla la fattura ${esc(c.number)}?` : `È questo il pagamento della fattura ${esc(c.number)}?`}</b><br>${eur(p.amount, c.currency)} del ${dmy(p.paid_on)}${p.payer ? " da " + esc(p.payer) : ""} (${esc(p.reason ?? "")})<div class="row" style="margin-top:6px"><button class="good" data-pay="${p.id}" data-ok="1">Sì</button><button data-pay="${p.id}">No</button></div></div>`).join("");
+function crDecidi(poi) {
+  main.querySelectorAll("[data-pay]").forEach((b) => { b.onclick = async () => { b.disabled = true; const r = await crApi("abbinamento", { payment_id: b.dataset.pay, ok: b.dataset.ok === "1" }); if (r.error) toast(r.error); poi(); }; });
+}
+async function viewCrediti() {
+  main.innerHTML = `<h1>Chi ti deve soldi</h1><p class="lead">Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.</p><div id="crT"></div><div id="crK"></div><div class="card" id="crL"><p class="hint">Carico…</p></div>
+    <div class="card"><h2 style="margin-top:0">Aggiungi fatture emesse</h2><p class="hint">Carica gli XML delle fatture elettroniche che hai emesso: li trovi nel cassetto fiscale o nel tuo programma di fatturazione.</p>
+      <div class="row"><input type="file" id="crF" accept=".xml,text/xml,application/xml" multiple aria-label="File XML delle fatture emesse"></div><div id="crE" role="status"></div>
+      <details style="margin-top:10px"><summary>Scrivine una a mano</summary><form id="crM"><label for="crNome">Cliente</label><input type="text" id="crNome" required maxlength="200" style="width:100%">
+        <div class="row"><span><label for="crNum">Numero</label><input type="text" id="crNum" required maxlength="40" size="10"></span><span><label for="crImp">Importo da incassare (€)</label><input type="number" id="crImp" min="0.01" step="0.01" required></span></div>
+        <div class="row"><span><label for="crDat">Data fattura</label><input type="date" id="crDat" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span><span><label for="crSca">Scadenza</label><input type="date" id="crSca" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span></div>
+        <label for="crTipo">Il cliente è</label><select id="crTipo"><option value="company">Un'impresa o un professionista</option><option value="other">Un privato, un condominio o un'associazione</option></select>
+        <div class="row" style="margin-top:12px"><button class="primary">Aggiungi</button></div></form></details></div>`;
+  const id = tenant.id, r = await crApi("elenco", {}, true);
+  if (tenant?.id !== id || !$("#crL")) return;
+  if (r.error) { $("#crL").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  if (!r.enabled) { location.replace("#/mese"); return; }
+  const T = r.totali, ctrl = r.crediti.filter((c) => c.status === "check" && c.situazione.stato !== "pagata"), vive = r.crediti.filter((c) => c.situazione.stato !== "pagata" && !["waived", "check"].includes(c.status)).sort((a, b) => b.situazione.giorni - a.situazione.giorni || String(a.situazione.prossima_scadenza).localeCompare(String(b.situazione.prossima_scadenza)));
+  const chiuse = r.crediti.filter((c) => !vive.includes(c) && !ctrl.includes(c)).reverse();
+  $("#crT").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(T.da_incassare)}</b><small>Da incassare</small></div><div class="tile ${T.scaduto > 0 ? "warn" : ""}"><b>${eur(T.scaduto)}</b><small>Già scaduto (${T.scadute} ${T.scadute === 1 ? "fattura" : "fatture"})</small></div><div class="tile"><b>${eur(T.interessi)}</b><small>Interessi di mora che puoi chiedere</small></div></div>`;
+  const riga = (c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a> ${crChip(c)}<span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span>${crPasso(c) ? `<span class="sub">${esc(crPasso(c))}</span>` : ""}</span><span class="cost"><b>${eur(c.situazione.stato === "pagata" ? c.payable_amount : c.situazione.residuo, c.currency)}</b>${c.situazione.pagato > 0 && c.situazione.residuo > 0 ? `<small>su ${eur(c.payable_amount, c.currency)}</small>` : ""}</span>${crProposte(c)}</li>`;
+  $("#crL").innerHTML = (vive.length ? `<ul class="abb">${vive.map(riga).join("")}</ul>` : `<p class="hint">${r.crediti.length ? "Nessuna fattura da incassare." : "Nessuna fattura emessa. Aggiungile qui sotto."}</p>`) + (chiuse.length ? `<details style="margin-top:10px"><summary>Pagate o chiuse (${chiuse.length})</summary><ul class="abb">${chiuse.map(riga).join("")}</ul></details>` : "");
+  $("#crK").innerHTML = !ctrl.length ? "" : `<div class="card"><h2 style="margin-top:0">Da controllare (${ctrl.length})</h2><p class="lead">Erano già scadute quando le hai aggiunte e nel conto non troviamo l'incasso. Magari le hai già incassate in un altro modo: su un altro conto, in contanti o trattenendo la somma. Finché non ce lo dici non prepariamo solleciti.</p><ul class="abb">${ctrl.map((c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a><span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span></span><span class="cost"><b>${eur(c.situazione.residuo, c.currency)}</b></span><span class="row" style="flex:1 0 100%"><button data-gia="${c.id}">Già incassata</button><button data-dev="${c.id}">No, me la devono</button></span>${crProposte(c)}</li>`).join("")}</ul>${ctrl.length > 1 ? `<div class="row" style="margin-top:10px"><button id="crTutte">Le ho già incassate tutte</button></div>` : ""}</div>`;
+  const gia = async (ids) => { const x = await crApi("incassate", { credit_ids: ids }); if (x.error) { toast(x.error); return; } toast(x.segnate === 1 ? "Segnata come incassata" : `${x.segnate} fatture segnate come incassate`); viewCrediti(); };
+  main.querySelectorAll("[data-gia]").forEach((b) => { b.onclick = () => { b.disabled = true; gia([b.dataset.gia]); }; });
+  main.querySelectorAll("[data-dev]").forEach((b) => { b.onclick = async () => { b.disabled = true; const x = await crApi("modifica", { credit_id: b.dataset.dev, status: "open" }); if (x.error) toast(x.error); viewCrediti(); }; });
+  if ($("#crTutte")) $("#crTutte").onclick = () => { if (confirm(`Segnare come già incassate tutte le ${ctrl.length} fatture da controllare?`)) gia(ctrl.map((c) => c.id)); };
+  crDecidi(viewCrediti);
+  const esito = async (x) => {
+    if (x.error) { $("#crE").innerHTML = `<div class="msg err">${esc(x.error)}</div>`; return; }
+    const sc = x.scartate ?? [], testo = `<div class="msg ${x.importate ? "ok" : "info"}">${x.importate === 1 ? "1 fattura aggiunta" : x.importate + " fatture aggiunte"}${x.gia_presenti > 0 ? `, ${x.gia_presenti} già presenti` : ""}.</div>${sc.length ? `<div class="msg err">Non aggiunte:<br>${sc.slice(0, 20).map((s) => `${esc(s.name)}: ${esc(s.reason)}`).join("<br>")}${sc.length > 20 ? `<br>e altre ${sc.length - 20}` : ""}</div>` : ""}`;
+    await viewCrediti(); if ($("#crE")) $("#crE").innerHTML = testo;
+  };
+  $("#crF").onchange = async (e) => {
+    const f = [...e.target.files]; if (!f.length) return;
+    $("#crE").innerHTML = `<p class="hint">Leggo ${f.length} file…</p>`;
+    const tot = { importate: 0, gia_presenti: 0, scartate: [] };
+    for (let i = 0; i < f.length; i += 20) {
+      const files = await Promise.all(f.slice(i, i + 20).map(async (x) => {
+        const b = await x.arrayBuffer(), testa = new TextDecoder("latin1").decode(b.slice(0, 200)), enc = /encoding=["']([\w-]+)["']/i.exec(testa)?.[1] ?? "utf-8";
+        let xml; try { xml = new TextDecoder(enc).decode(b); } catch { xml = new TextDecoder().decode(b); }
+        return { name: x.name, xml };
+      }));
+      const x = await crApi("importa", { files }); if (x.error) { await esito(x); return; }
+      tot.importate += x.importate; tot.gia_presenti += x.gia_presenti; tot.scartate.push(...x.scartate);
+    }
+    await esito(tot);
+  };
+  $("#crM").onsubmit = async (e) => { e.preventDefault(); const b = e.submitter; b.disabled = true; await esito(await crApi("importa", { crediti: [{ customer_name: $("#crNome").value, number: $("#crNum").value, amount: $("#crImp").value, doc_date: $("#crDat").value, due_date: $("#crSca").value, customer_kind: $("#crTipo").value }] })); b.disabled = false; };
+}
+async function viewCredito(cid) {
+  main.innerHTML = `<p><a href="#/crediti">Chi ti deve soldi</a></p><div id="cd"><p class="hint">Carico…</p></div>`;
+  const r = await crApi("elenco", {}, true); if (!$("#cd")) return;
+  if (r.error) { $("#cd").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  const c = r.crediti?.find((x) => x.id === cid); if (!c) { $("#cd").innerHTML = `<p class="hint">Fattura non trovata.</p>`; return; }
+  const s = c.situazione, sc = s.stato === "scaduta", imp = c.customer_kind !== "other", apertaOra = s.stato !== "pagata" && c.status !== "waived";
+  const tr = (a, b) => `<li style="padding:6px 0"><span class="who">${a}</span><span class="cost">${b}</span></li>`;
+  $("#cd").innerHTML = `<div class="card"><h1>${esc(c.customer_name)}</h1><p>${crChip(c)} <span class="hint">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span></p>${crProposte(c)}
+    <ul class="abb">${tr("Importo da incassare", eur(c.payable_amount, c.currency))}${c.pagamenti.map((p) => tr(`Incassato il ${dmy(p.paid_on)}<span class="sub">${esc(p.reason ?? "")}</span>`, `− ${eur(p.amount, c.currency)}<small><a href="#" data-annulla="${p.id}">Non è questo</a></small>`)).join("")}
+      ${sc ? tr("<b>Scaduto</b>", `<b>${eur(s.scaduto, c.currency)}</b>`) + (imp ? tr(`Interessi di mora a oggi${s.provvisorio ? `<span class="sub">Tasso del semestre non ancora pubblicato: importo provvisorio</span>` : ""}`, eur(s.interessi, c.currency)) + tr("Importo fisso previsto dalla legge", eur(s.forfait, c.currency)) + tr("Totale che puoi chiedere", eur(s.totale, c.currency)) : "") : tr("Ancora da pagare", eur(s.residuo, c.currency))}</ul>
+    ${apertaOra ? `<p class="hint">${c.installments.length > 1 ? "Rate: " + c.installments.map((x) => `${eur(x.amount, c.currency)} entro il ${dmy(x.due)}`).join(", ") : `Scadenza: ${dmy(c.installments[0]?.due)}`}${c.due_estimated ? ". La fattura non indica la scadenza: abbiamo messo 30 giorni, correggila se è diversa" : ""}</p>` : ""}
+    ${c.status === "check" && s.stato !== "pagata" ? `<div class="msg info">Era già scaduta quando l'hai aggiunta. Se l'hai già incassata segnalo qui sotto; se non è stata pagata premi «No, me la devono ancora».</div>` : ""}
+    ${c.status === "disputed" ? `<div class="msg info">Il cliente contesta${c.status_note ? ": " + esc(c.status_note) : ""}. I solleciti sono fermi.</div>` : ""}</div>
+    ${sc && c.status === "open" ? `<div class="card"><h2 style="margin-top:0">Sollecita</h2><p class="lead">${c.passo.azione === "aspetta" ? `Ti consigliamo di aspettare fino al ${dmy(c.passo.dal)}. ` : c.passo.azione === "avvocato" ? "Il passo giusto ora è l'avvocato: qui sotto trovi il fascicolo. " : ""}${esc(c.passo.perche)}.</p>
+      <div class="row">${Object.keys(CR_TONO).map((k) => `<button data-tono="${k}" class="${c.passo.azione === k ? "primary" : ""}">${CR_TONO[k]}</button>`).join("")}</div><div id="cdL"></div></div>` : ""}
+    ${c.solleciti.length ? `<div class="card"><h2 style="margin-top:0">Solleciti inviati</h2><ul class="abb">${c.solleciti.map((x) => tr(CR_TONO[x.kind], `${dmy(x.sent_on)}<small>${CR_CANALE[x.channel]}</small>`)).join("")}</ul></div>` : ""}
+    <div class="card"><h2 style="margin-top:0">Altro</h2>
+      ${apertaOra ? `<form id="cdP" class="row"><span><label for="cdPi">Incassato (€)</label><input type="number" id="cdPi" min="0.01" max="${s.residuo}" step="0.01" value="${s.residuo}" required></span><span><label for="cdPd">Il giorno</label><input type="date" id="cdPd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${r.oggi}" max="${r.oggi}" required></span><button>Segna incassato</button></form>
+      ${c.installments.length === 1 ? `<form id="cdS" class="row"><span><label for="cdSd">Scadenza</label><input type="date" id="cdSd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${c.installments[0].due}" min="${c.doc_date}" required></span><button>Correggi scadenza</button></form>` : ""}` : ""}
+      <div class="row" style="margin-top:12px">${s.stato !== "pagata" ? `<button id="cdF">Fascicolo per l'avvocato</button>` : ""}${c.source !== "manuale" ? `<button id="cdX">Scarica l'XML</button>` : ""}
+      ${s.stato === "pagata" ? "" : ["open", "check"].includes(c.status) ? `${c.status === "check" ? `<button class="primary" data-st="open">No, me la devono ancora</button>` : ""}<button data-st="disputed">Il cliente contesta</button><button data-st="waived">Chiudi: non la incasso più</button>` : `<button data-st="open">Riapri</button>`}</div></div>`;
+  const fatto = (x, t) => { if (x.error) { toast(x.error); return false; } if (t) toast(t); viewCredito(cid); return true; };
+  crDecidi(() => viewCredito(cid));
+  main.querySelectorAll("[data-annulla]").forEach((a) => { a.onclick = async (e) => { e.preventDefault(); fatto(await crApi("abbinamento", { payment_id: a.dataset.annulla, ok: false }), "Incasso tolto"); }; });
+  main.querySelectorAll("[data-st]").forEach((b) => { b.onclick = async () => { let note = ""; if (b.dataset.st === "disputed") { note = prompt("Che cosa contesta il cliente? (facoltativo)"); if (note === null) return; } fatto(await crApi("modifica", { credit_id: cid, status: b.dataset.st, note })); }; });
+  if ($("#cdP")) $("#cdP").onsubmit = async (e) => { e.preventDefault(); fatto(await crApi("pagato", { credit_id: cid, amount: $("#cdPi").value, date: $("#cdPd").value }), "Incasso segnato"); };
+  if ($("#cdS")) $("#cdS").onsubmit = async (e) => { e.preventDefault(); fatto(await crApi("modifica", { credit_id: cid, due_date: $("#cdSd").value }), "Scadenza corretta"); };
+  const scarica = (testo, tipo, nome) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([testo], { type: tipo })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  if ($("#cdF")) $("#cdF").onclick = async () => { const f = await crApi("fascicolo", { credit_id: cid }, true); if (f.error) { toast(f.error); return; } scarica(f.html, "text/html;charset=utf-8", f.nome + "-fascicolo.html"); };
+  if ($("#cdX")) $("#cdX").onclick = async () => { const f = await crApi("fascicolo", { credit_id: cid }, true); if (f.error || !f.xml) { toast(f.error ?? "XML non disponibile"); return; } scarica(f.xml, "application/xml", f.nome + ".xml"); };
+  main.querySelectorAll("[data-tono]").forEach((b) => { b.onclick = async () => {
+    const k = b.dataset.tono, l = await crApi("lettera", { credit_id: cid, kind: k }); if (l.error) { toast(l.error); return; }
+    $("#cdL").innerHTML = `<label for="cdTo">${k === "mora" ? "PEC del cliente" : "Email del cliente"}</label><input type="email" id="cdTo" value="${esc(l.to ?? "")}" style="width:100%"><label for="cdOg">Oggetto</label><input type="text" id="cdOg" value="${esc(l.subject)}" maxlength="300" style="width:100%"><label for="cdTx">Testo: puoi cambiarlo</label><textarea id="cdTx" style="min-height:300px">${esc(l.text)}</textarea>
+      <p class="hint">${k === "mora" ? "La messa in mora va mandata dalla tua PEC o con raccomandata: una email normale non basta a provarla." : "Il messaggio parte dalla tua posta, a nome tuo. Gatebill non scrive ai tuoi clienti."}</p>
+      <div class="row">${k === "mora" ? "" : `<button class="primary" id="cdM">Apri nella mia posta</button>`}<button id="cdC" class="${k === "mora" ? "primary" : ""}">Copia il testo</button></div>
+      <div class="row" style="margin-top:10px"><label for="cdCh" style="margin:0">Quando l'hai mandato:</label><select id="cdCh">${(k === "mora" ? ["pec", "raccomandata"] : ["email", "pec", "raccomandata", "altro"]).map((x) => `<option value="${x}">${CR_CANALE[x]}</option>`).join("")}</select><button id="cdI">Segna come inviato</button></div>`;
+    const salva = async () => { const to = $("#cdTo").value.trim(), campo = k === "mora" ? "customer_pec" : "customer_email"; if (to && to !== l.to) { const x = await crApi("modifica", { credit_id: cid, [campo]: to }); if (x.error) { toast(x.error); return false; } l.to = to; } return true; };
+    if ($("#cdM")) $("#cdM").onclick = async () => { const url = `mailto:${encodeURIComponent($("#cdTo").value.trim()).replace("%40", "@")}?subject=${encodeURIComponent($("#cdOg").value)}&body=${encodeURIComponent($("#cdTx").value.replace(/\n/g, "\r\n"))}`; location.href = url; salva(); };
+    $("#cdC").onclick = async () => { const t = $("#cdTx"); try { await navigator.clipboard.writeText(t.value); toast("Testo copiato"); } catch { t.select(); toast("Seleziona il testo e copialo"); } salva(); };
+    $("#cdI").onclick = async () => { if (!await salva()) return; fatto(await crApi("inviato", { credit_id: cid, kind: k, channel: $("#cdCh").value, subject: $("#cdOg").value, body: $("#cdTx").value }), "Sollecito segnato"); };
+  }; });
+}
+
 // ------------------------------------------------------------------ router
 async function route() {
   const h = location.hash || "#/mese";
@@ -2538,13 +2666,16 @@ async function route() {
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
   document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
-  abbFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
+  abbFlag(); credFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   $("#navQui").hidden = !quiOk();
   estAggiorna().catch((e) => console.warn("estensione", e));
   if (h.startsWith("#/qui") && quiOk()) return viewQui();
   if (h.startsWith("#/tocchi")) return viewTaps();
+  const crd = /^#\/credito\/([0-9a-f-]{36})$/.exec(h);
+  if (tenant?.kind === "company" && crd) return viewCredito(crd[1]);
+  if (tenant?.kind === "company" && h.startsWith("#/crediti")) return viewCrediti();
   if (h.startsWith("#/documenti")) return viewDocs();
   const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
   if (cst) return viewContesta(cst[1]);
@@ -2606,7 +2737,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612252328-652059";
+const BUILD = "202612261430-crediti";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
