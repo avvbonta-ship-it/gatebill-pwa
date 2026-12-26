@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612270110-paghitu" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612270111-paghitu" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -2049,6 +2049,7 @@ async function viewQui() {
   const paghiTu = (x) => {
     $("#qMsg").innerHTML = `<div class="msg info">Sei da <b>${esc(x.nome)}</b>. Paghi tu?</div><button class="primary" id="qPago" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Sì, pago io: chiedi la fattura</button><button id="qNonPago" style="width:100%;min-height:48px;margin:0 0 8px">No, non pago io</button>`;
     $("#qPago").onclick = () => avvisa({ ref: x.ref }, x.nome);
+    $("#qNonPago").scrollIntoView({ block: "nearest" });   // su un telefono piccolo la domanda resterebbe sotto il bordo
     $("#qNonPago").onclick = () => msg("Va bene: non scrivo a nessuno. Se sei in un altro negozio, tocca «Altri negozi vicini» oppure scrivilo qui sopra con la città.");
   };
   let coord = null;   // dove eravamo al primo elenco
@@ -3049,7 +3050,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612270110-paghitu";
+const BUILD = "202612270111-paghitu";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

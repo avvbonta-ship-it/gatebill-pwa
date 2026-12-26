@@ -1993,6 +1993,7 @@ async function viewQui() {
   const paghiTu = (x) => {
     $("#qMsg").innerHTML = `<div class="msg info">Du är hos <b>${esc(x.nome)}</b>. Är det du som betalar?</div><button class="primary" id="qPago" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Ja, jag betalar: be om fakturan</button><button id="qNonPago" style="width:100%;min-height:48px;margin:0 0 8px">Nej, inte jag</button>`;
     $("#qPago").onclick = () => avvisa({ ref: x.ref }, x.nome);
+    $("#qNonPago").scrollIntoView({ block: "nearest" });   // su un telefono piccolo la domanda resterebbe sotto il bordo
     $("#qNonPago").onclick = () => msg("Okej, jag skriver inte till någon. Är du i en annan butik, tryck på ”Fler butiker i närheten” eller skriv den här ovanför med ort.");
   };
   let coord = null;   // dove eravamo al primo elenco
@@ -2606,7 +2607,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612270110-paghitu";
+const BUILD = "202612270111-paghitu";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
