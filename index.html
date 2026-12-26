@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612261800-lingue" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612261930-italia" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -461,7 +461,7 @@ function viewSignup(msg) {
     track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
-    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = person || trial ? "#/mese" : "#/collega-sdi"; route();
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = person || trial ? "#/mese" : /^recupero/.test(ATTRIB?.utm_campaign ?? "") ? "#/crediti" : "#/collega-sdi"; route();
   };
 }
 
@@ -2532,14 +2532,14 @@ async function affScheda(cid, poi, paese = "IT") {
   const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
   if (q.attiva) {
     const f = q.attiva.status === "signed";
-    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Prima che tu firmi il contratto non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div><div id="affF"></div></div>`; affFirma(cid, q.attiva);
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Prima che tu firmi il contratto non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto${q.causa ? ` senza causa, ${eur(q.causa.fee)} se serve il giudice` : ""}, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div><div id="affF"></div></div>`; affFirma(cid, q.attiva);
     $("#affC").onclick = () => affContratto({ credit_id: cid });
     if (f) $("#cdSol")?.remove();
     if ($("#affR")) $("#affR").onclick = async () => { const x = await affApi("ritira", { credit_id: cid }); toast(x.error ?? "Richiesta ritirata"); poi(); };
     return;
   }
   if (!q.possibile) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">Più alto è il credito, più bassa è la percentuale: ${(q.fasce ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi" : ""} fino a ${a.toLocaleString("it-IT")} €`.replace("  ", " ") : `${p}% oltre`).join(", ")}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${(q.fasce ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi" : ""} fino a ${a.toLocaleString("it-IT")} €`.replace("  ", " ") : `${p}% oltre`).join(", ")}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
   $("#affC").onclick = () => affContratto({ credit_id: cid });
   $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
 }
@@ -2592,14 +2592,30 @@ const crProposte = (c) => c.proposte.map((p) => `<div class="msg info" style="fl
 function crDecidi(poi) {
   main.querySelectorAll("[data-pay]").forEach((b) => { b.onclick = async () => { b.disabled = true; const r = await crApi("abbinamento", { payment_id: b.dataset.pay, ok: b.dataset.ok === "1" }); if (r.error) toast(r.error); poi(); }; });
 }
+/** PDF o foto: i dati letti riempiono il modulo, il cliente li controlla e preme Aggiungi. */
+async function crLeggi(f) {
+  const dillo = (t, k = "err") => { if ($("#crE")) $("#crE").innerHTML = `<div class="msg ${k}">${esc(t)}</div>`; };
+  $("#crE").innerHTML = `<p class="hint">Leggo la fattura…</p>`; $("#crF").disabled = true;
+  try {
+    let b = f, type = f.type;
+    if (type !== "application/pdf" && f.size > 1500000) { const m = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(m.width, m.height)), t = document.createElement("canvas"); t.width = Math.round(m.width * k); t.height = Math.round(m.height * k); t.getContext("2d").drawImage(m, 0, 0, t.width, t.height); b = await new Promise((ok) => t.toBlob(ok, "image/jpeg", 0.88)); type = "image/jpeg"; }
+    if (b.size > 8000000) return dillo("Il file è troppo grande: al massimo 8 MB");
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(b); });
+    const x = await api("leggi", { tenant_id: tenant.id, file: { data, type } }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-leggi`, quiet: true }).catch((e) => ({ error: e.message })); if (!$("#crM")) return;
+    $("#crD").open = true;
+    if (x.error || !x.trovata) return dillo(x.error ?? "Non siamo riusciti a leggere il documento: scrivi i dati a mano");
+    const v = x.trovata; for (const [k, id] of [["customer_name", "crNome"], ["number", "crNum"], ["amount", "crImp"], ["doc_date", "crDat"], ["due_date", "crSca"], ["customer_piva", "crPiva"], ["customer_email", "crMail"], ["customer_kind", "crTipo"]]) $("#" + id).value = v[k] ?? "";
+    $("#crE").innerHTML = ""; $("#crV").innerHTML = `<div class="msg ${x.altra_azienda ? "err" : "info"}">${x.altra_azienda ? "Attenzione: la fattura sembra emessa da un'altra azienda. Aggiungila solo se il credito è tuo." : `Controlla i dati che abbiamo letto${v.due_date ? "" : " e scrivi la scadenza"}, poi premi Aggiungi. Conserva il documento: servirà all'avvocato.`}</div>`; $("#crV").scrollIntoView({ block: "center" });
+  } catch { dillo("Non siamo riusciti a leggere il documento: scrivi i dati a mano"); } finally { if ($("#crF")) $("#crF").disabled = false; }
+}
 async function viewCrediti() {
   main.innerHTML = `<h1>Chi ti deve soldi</h1><p class="lead">Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.</p><div id="crT"></div><div id="crAff"></div><div id="crK"></div><div class="card" id="crL"><p class="hint">Carico…</p></div>
-    <div class="card"><h2 style="margin-top:0">Aggiungi fatture emesse</h2><p class="hint">Carica gli XML delle fatture elettroniche che hai emesso: li trovi nel cassetto fiscale o nel tuo programma di fatturazione.</p>
-      <div class="row"><input type="file" id="crF" accept=".xml,text/xml,application/xml" multiple aria-label="File XML delle fatture emesse"></div><div id="crE" role="status"></div>
-      <details style="margin-top:10px"><summary>Scrivine una a mano</summary><form id="crM"><label for="crNome">Cliente</label><input type="text" id="crNome" required maxlength="200" style="width:100%">
+    <div class="card"><h2 style="margin-top:0">Aggiungi fatture emesse</h2><p class="hint">Carica l'XML della fattura elettronica, un PDF o una foto. Con PDF e foto leggiamo noi i dati e tu li controlli.</p>
+      <div class="row"><input type="file" id="crF" accept=".xml,text/xml,application/xml,application/pdf,image/jpeg,image/png" multiple aria-label="File delle fatture emesse"></div><div id="crE" role="status"></div>
+      <details id="crD" style="margin-top:10px"><summary>Scrivine una a mano</summary><form id="crM"><div id="crV"></div><label for="crNome">Cliente</label><input type="text" id="crNome" required maxlength="200" style="width:100%">
         <div class="row"><span><label for="crNum">Numero</label><input type="text" id="crNum" required maxlength="40" size="10"></span><span><label for="crImp">Importo da incassare (€)</label><input type="number" id="crImp" min="0.01" step="0.01" required></span></div>
         <div class="row"><span><label for="crDat">Data fattura</label><input type="date" id="crDat" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span><span><label for="crSca">Scadenza</label><input type="date" id="crSca" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span></div>
-        <label for="crTipo">Il cliente è</label><select id="crTipo"><option value="company">Un'impresa o un professionista</option><option value="other">Un privato, un condominio o un'associazione</option></select>
+        <label for="crPiva">Partita IVA del cliente (se ce l'ha)</label><input type="text" id="crPiva" inputmode="numeric" maxlength="13" size="14"><label for="crMail">Email del cliente (facoltativa)</label><input type="email" id="crMail" maxlength="120" style="width:100%"><label for="crTipo">Il cliente è</label><select id="crTipo"><option value="company">Un'impresa o un professionista</option><option value="other">Un privato, un condominio o un'associazione</option></select>
         <div class="row" style="margin-top:12px"><button class="primary">Aggiungi</button></div></form></details></div>`;
   const id = tenant.id, r = await crApi("elenco", {}, true);
   if (tenant?.id !== id || !$("#crL")) return;
@@ -2624,6 +2640,8 @@ async function viewCrediti() {
   };
   $("#crF").onchange = async (e) => {
     const f = [...e.target.files]; if (!f.length) return;
+    const doc = f.filter((x) => /^(application\/pdf|image\/(jpeg|png))$/.test(x.type));
+    if (doc.length) { e.target.value = ""; if (f.length > 1) { $("#crE").innerHTML = `<div class="msg err">PDF e foto vanno caricati uno alla volta, così controlli i dati.</div>`; return; } return crLeggi(doc[0]); }
     $("#crE").innerHTML = `<p class="hint">Leggo ${f.length} file…</p>`;
     const tot = { importate: 0, gia_presenti: 0, scartate: [] };
     for (let i = 0; i < f.length; i += 20) {
@@ -2637,7 +2655,7 @@ async function viewCrediti() {
     }
     await esito(tot);
   };
-  $("#crM").onsubmit = async (e) => { e.preventDefault(); const b = e.submitter; b.disabled = true; await esito(await crApi("importa", { crediti: [{ customer_name: $("#crNome").value, number: $("#crNum").value, amount: $("#crImp").value, doc_date: $("#crDat").value, due_date: $("#crSca").value, customer_kind: $("#crTipo").value }] })); b.disabled = false; };
+  $("#crM").onsubmit = async (e) => { e.preventDefault(); const b = e.submitter; b.disabled = true; await esito(await crApi("importa", { crediti: [{ customer_name: $("#crNome").value, number: $("#crNum").value, amount: $("#crImp").value, doc_date: $("#crDat").value, due_date: $("#crSca").value, customer_kind: $("#crTipo").value, customer_piva: $("#crPiva").value, customer_email: $("#crMail").value }] })); b.disabled = false; };
 }
 async function viewCredito(cid) {
   main.innerHTML = `<p><a href="#/crediti">Chi ti deve soldi</a></p><div id="cd"><p class="hint">Carico…</p></div>`;
@@ -2931,7 +2949,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261800-lingue";
+const BUILD = "202612261930-italia";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
