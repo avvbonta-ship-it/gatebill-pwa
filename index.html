@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612270100-sanzioni" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612270110-paghitu" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -1886,8 +1886,8 @@ let quiTimer = null, quiFinoA = 0;
 const APP_AUTO = window.webkit?.messageHandlers?.gatebillAuto;
 window.gatebillAutoStato = (s) => {
   const el = $("#qAuto"); if (!el || !s) return;
-  el.innerHTML = `<div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="qSolo" ${s.acceso ? "checked" : ""} style="width:22px;height:22px;flex:none"><b>Tutto da solo, anche ad app chiusa</b></label>
-    <p class="hint" style="margin:4px 0 0">Quando ti fermi da qualche parte l'app controlla i negozi vicini, anche se è chiusa. Se il negozio è uno solo gli chiede la fattura dopo qualche minuto e ti avvisa; se sono di più ti chiede quale. I posti dove resti a lungo, come casa e ufficio, li salta.</p>
+  el.innerHTML = `<div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="qSolo" ${s.acceso ? "checked" : ""} style="width:22px;height:22px;flex:none"><b>Ricordamelo anche ad app chiusa</b></label>
+    <p class="hint" style="margin:4px 0 0">Quando ti fermi vicino ai negozi l'app ti manda una notifica, anche se è chiusa: se paghi tu, la tocchi e scegli il negozio. Senza il tuo sì non scrive a nessuno. I posti dove resti a lungo, come casa e ufficio, li salta.</p>
     ${s.acceso && s.permesso !== "sempre" ? `<div class="msg err" style="margin:8px 0">Manca il permesso: nelle impostazioni tocca Posizione e scegli «Sempre».</div><a class="btn" href="app-settings:" style="display:block;text-align:center;padding:12px">Apri impostazioni</a>` : ""}</div>`;
   $("#qSolo").onchange = async (e) => {
     const su = e.target.checked; e.target.disabled = true;
@@ -2045,11 +2045,11 @@ async function viewQui() {
     $("#qAmzCopia").onclick = async () => { const t = $("#qAmz"); try { await navigator.clipboard.writeText(t.value); toast("Testo copiato"); } catch { t.select(); toast("Seleziona il testo e copialo"); } };
   };
   $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Scrivi il nome del negozio e la città", "err"); const s = sitoDi(t); if (/(^|\.)amazon\.it$/.test(s ?? "")) return amazon(); avvisa(s ? { sito: s } : { testo: t }, s ?? t); };
-  // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
-  const daSolo = (x) => {
-    $("#qMsg").innerHTML = `<div class="msg info">Sei da <b>${esc(x.nome)}</b>: tra 5 secondi chiedo la fattura.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Non è qui, ferma</button>`;
-    const t = setTimeout(() => { if ($("#qFerma")) avvisa({ ref: x.ref, auto: true }, x.nome); }, 5000);
-    $("#qFerma").onclick = () => { clearTimeout(t); msg("Fermato: non ho scritto a nessuno. Tocca «Altri negozi vicini», oppure scrivi qui sopra il negozio e la città."); };
+  // Regola di Alex (26/12): essere in un negozio non vuol dire pagare. Con più persone allo stesso tavolo o nella stessa auto scrive solo chi paga.
+  const paghiTu = (x) => {
+    $("#qMsg").innerHTML = `<div class="msg info">Sei da <b>${esc(x.nome)}</b>. Paghi tu?</div><button class="primary" id="qPago" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Sì, pago io: chiedi la fattura</button><button id="qNonPago" style="width:100%;min-height:48px;margin:0 0 8px">No, non pago io</button>`;
+    $("#qPago").onclick = () => avvisa({ ref: x.ref }, x.nome);
+    $("#qNonPago").onclick = () => msg("Va bene: non scrivo a nessuno. Se sei in un altro negozio, tocca «Altri negozi vicini» oppure scrivilo qui sopra con la città.");
   };
   let coord = null;   // dove eravamo al primo elenco
   const altriSu = (su) => { if ($("#qAltri")) $("#qAltri").hidden = !su; };
@@ -2062,7 +2062,7 @@ async function viewQui() {
       $("#qNiente").hidden = n > 0;
     };
   };
-  // Il cliente si sta spostando: sceglie dove sta andando. Aprire l'elenco ferma l'avviso automatico (sparisce «Non è qui, ferma»).
+  // Il cliente si sta spostando: sceglie dove sta andando.
   $("#qAltri").onclick = async () => {
     if (invio) return;
     msg("Cerco i negozi fino a 500 metri…"); $("#qList").innerHTML = ""; altriSu(false);
@@ -2108,8 +2108,8 @@ async function viewQui() {
         const esempi = quiDemo() && !r.posti.length;
         if (esempi) r.posti = QUI_ESEMPI;
         if (!r.posti.length) return $("#qAltri").onclick();
-        if (r.uno) return daSolo(r.posti[0]);
-        msg(esempi ? "Qui vicino non ho trovato negozi: ecco tre esempi. Tocca un negozio per provare." : r.posti.length === 1 ? "Sei qui? Tocca per avvisare." : "Tocca il negozio dove stai per comprare.");
+        if (r.unico) return paghiTu(r.posti[0]);
+        msg(esempi ? "Qui vicino non ho trovato negozi: ecco tre esempi. Tocca un negozio per provare." : r.posti.length === 1 ? "Se paghi tu, tocca il negozio: gli chiedo la fattura." : "Se paghi tu, tocca il negozio dove stai per comprare.");
         mostra(r.posti);
       } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
     }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
@@ -3049,7 +3049,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612270100-sanzioni";
+const BUILD = "202612270110-paghitu";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

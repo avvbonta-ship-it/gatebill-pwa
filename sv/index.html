@@ -1830,8 +1830,8 @@ let quiTimer = null, quiFinoA = 0;
 const APP_AUTO = window.webkit?.messageHandlers?.gatebillAuto;
 window.gatebillAutoStato = (s) => {
   const el = $("#qAuto"); if (!el || !s) return;
-  el.innerHTML = `<div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="qSolo" ${s.acceso ? "checked" : ""} style="width:22px;height:22px;flex:none"><b>Helt automatiskt, även när appen är stängd</b></label>
-    <p class="hint" style="margin:4px 0 0">När du stannar någonstans kontrollerar appen vilka butiker som finns i närheten, även när den är stängd. Finns det bara en ber den om fakturan efter några minuter och meddelar dig; finns det flera frågar den vilken. Platser där du är länge, som hemmet och kontoret, hoppar den över.</p>
+  el.innerHTML = `<div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="qSolo" ${s.acceso ? "checked" : ""} style="width:22px;height:22px;flex:none"><b>Påminn mig även när appen är stängd</b></label>
+    <p class="hint" style="margin:4px 0 0">När du stannar nära butiker skickar appen en avisering, även när den är stängd: om du betalar trycker du på den och väljer butik. Utan ditt ja skriver den inte till någon. Platser där du är länge, som hemmet och kontoret, hoppar den över.</p>
     ${s.acceso && s.permesso !== "sempre" ? `<div class="msg err" style="margin:8px 0">Behörighet saknas: tryck på Plats i inställningarna och välj ”Alltid”.</div><a class="btn" href="app-settings:" style="display:block;text-align:center;padding:12px">Öppna inställningar</a>` : ""}</div>`;
   $("#qSolo").onchange = async (e) => {
     const su = e.target.checked; e.target.disabled = true;
@@ -1989,11 +1989,11 @@ async function viewQui() {
     $("#qAmzCopia").onclick = async () => { const t = $("#qAmz"); try { await navigator.clipboard.writeText(t.value); toast("Testo copiato"); } catch { t.select(); toast("Seleziona il testo e copialo"); } };
   };
   $("#qForm").onsubmit = (e) => { e.preventDefault(); const t = $("#qTxt").value.trim(); if (t.length < 4) return msg("Skriv butikens namn och ort", "err"); const s = sitoDi(t); if (/(^|\.)amazon\.it$/.test(s ?? "")) return amazon(); avvisa(s ? { sito: s } : { testo: t }, s ?? t); };
-  // Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
-  const daSolo = (x) => {
-    $("#qMsg").innerHTML = `<div class="msg info">Du är hos <b>${esc(x.nome)}</b>: om 5 sekunder ber jag om fakturan.</div><button id="qFerma" style="width:100%;min-height:48px;margin:0 0 8px">Inte här, stoppa</button>`;
-    const t = setTimeout(() => { if ($("#qFerma")) avvisa({ ref: x.ref, auto: true }, x.nome); }, 5000);
-    $("#qFerma").onclick = () => { clearTimeout(t); msg("Stoppat: jag har inte skrivit till någon. Tryck på ”Fler butiker i närheten”, eller skriv butik och ort här ovanför."); };
+  // Regola di Alex (26/12): essere in un negozio non vuol dire pagare. Con più persone allo stesso tavolo o nella stessa auto scrive solo chi paga.
+  const paghiTu = (x) => {
+    $("#qMsg").innerHTML = `<div class="msg info">Du är hos <b>${esc(x.nome)}</b>. Är det du som betalar?</div><button class="primary" id="qPago" style="width:100%;min-height:48px;margin:0 0 8px;font-weight:600">Ja, jag betalar: be om fakturan</button><button id="qNonPago" style="width:100%;min-height:48px;margin:0 0 8px">Nej, inte jag</button>`;
+    $("#qPago").onclick = () => avvisa({ ref: x.ref }, x.nome);
+    $("#qNonPago").onclick = () => msg("Okej, jag skriver inte till någon. Är du i en annan butik, tryck på ”Fler butiker i närheten” eller skriv den här ovanför med ort.");
   };
   let coord = null;   // dove eravamo al primo elenco
   const altriSu = (su) => { if ($("#qAltri")) $("#qAltri").hidden = !su; };
@@ -2052,8 +2052,8 @@ async function viewQui() {
         const esempi = quiDemo() && !r.posti.length;
         if (esempi) r.posti = QUI_ESEMPI;
         if (!r.posti.length) return $("#qAltri").onclick();
-        if (r.uno) return daSolo(r.posti[0]);
-        msg(esempi ? "Jag hittade inga butiker i närheten: här är tre exempel. Tryck på en butik för att prova." : r.posti.length === 1 ? "Är du här? Tryck för att meddela butiken." : "Tryck på butiken där du ska handla.");
+        if (r.unico) return paghiTu(r.posti[0]);
+        msg(esempi ? "Jag hittade inga butiker i närheten: här är tre exempel. Tryck på en butik för att prova." : r.posti.length === 1 ? "Om du betalar, tryck på butiken så ber jag om fakturan." : "Om du betalar, tryck på butiken där du ska handla.");
         mostra(r.posti);
       } catch (e) { msg(e.message, "err"); } finally { if ($("#qPos")) $("#qPos").disabled = false; }
     }), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
@@ -2606,7 +2606,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612252328-652059";
+const BUILD = "202612270110-paghitu";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {

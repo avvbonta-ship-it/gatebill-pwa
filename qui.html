@@ -48,7 +48,7 @@ const par = new URLSearchParams(location.hash.slice(1)), biglietto = par.get("t"
 history.replaceState(null, "", location.pathname);   // il biglietto non resta nell'indirizzo
 document.documentElement.lang = lingua;
 const T = {
-  it: { titolo: "Sto comprando qui", nota: "La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi:", cerco: "Cerco i negozi vicini…", tocca: "Tocca il negozio dove stai per comprare.", uno: "Sei qui? Tocca per avvisare.",
+  it: { titolo: "Sto comprando qui", nota: "La posizione serve solo a trovare i negozi vicini sulla mappa: non viene salvata. Negozi:", cerco: "Cerco i negozi vicini…", tocca: "Se paghi tu, tocca il negozio dove stai per comprare.", uno: "Se paghi tu, tocca il negozio: gli chiedo la fattura.",
     nessuno: "Nessun negozio trovato qui vicino. Chiudi questa pagina e scrivi nell'app il nome e la città.", riprova: "Riprova",
     bloccata: "La posizione è disattivata per Safari. Apri Impostazioni, poi Privacy e sicurezza, Localizzazione, Siti web di Safari, e scegli «Mentre usi l'app». Poi torna qui e tocca Riprova.",
     nonletta: "Non riesco a leggere la posizione. Riprova, oppure chiudi questa pagina e scrivi nell'app il negozio e la città.", scaduta: "Torna nell'app Gatebill e tocca di nuovo «Mostra i negozi vicini».",
@@ -56,10 +56,10 @@ const T = {
     senza: (n) => `Non ho trovato i recapiti di ${n}. Chiudi questa pagina e scrivi nell'app il nome dell'insegna e la città, oppure ci riproviamo dopo il pagamento.`, senzaWa: (n) => `Non ho trovato l'email di ${n}, ma ho un numero: mandagli il messaggio qui sotto.`,
     waCerco: "WhatsApp: cerco il numero del negozio…", waNo: "WhatsApp: non ho trovato un cellulare di questo negozio.",
     wa: "Manda su WhatsApp", waNota: (n) => `Il messaggio al ${n} è già scritto, con i tuoi dati di fatturazione: tocca Invia prima di pagare.`, lento: "La ricerca continua: puoi chiudere questa pagina, l'esito arriva nell'app.", rete: "Connessione assente: riprova.",
-    solo: (n) => `Sei da ${n}: tra 5 secondi chiedo la fattura.`, ferma: "Non è qui, ferma", fermato: "Fermato: non ho scritto a nessuno. Tocca «Altri negozi vicini», oppure chiudi questa pagina e scrivi nell'app il negozio e la città.",
+    paghi: (n) => `Sei da ${n}. Paghi tu?`, pago: "Sì, pago io: chiedi la fattura", nonPago: "No, non pago io", nessunAvviso: "Va bene: non scrivo a nessuno. Puoi chiudere questa pagina; se sei in un altro negozio, tocca «Altri negozi vicini».",
     altri: "Altri negozi vicini, fino a 500 metri", cercoAltri: "Cerco i negozi fino a 500 metri…", scegli: "Tocca il negozio dove stai andando: scrivo solo a quello.", filtro: "Cerca per nome", niente: "Nessun negozio con questo nome. Chiudi questa pagina e scrivilo nell'app con la città.",
     metri: (m) => `a ${m} m`, tipi: { food: "Bar e ristoranti", fuel: "Distributore", hotel: "Albergo", parking: "Parcheggio", shop: "Negozio", other: "Attività" } },
-  sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Tryck på butiken där du ska handla.", uno: "Är du här? Tryck för att meddela butiken.",
+  sv: { titolo: "Jag handlar här", nota: "Platsen används bara för att hitta butiker i närheten på kartan och sparas inte. Butiker:", cerco: "Söker butiker i närheten…", tocca: "Om du betalar, tryck på butiken där du ska handla.", uno: "Om du betalar, tryck på butiken så ber jag om fakturan.",
     nessuno: "Inga butiker hittades i närheten. Stäng sidan och skriv namn och ort i appen.", riprova: "Försök igen",
     bloccata: "Platstjänsten är avstängd för Safari. Öppna Inställningar, sedan Integritet och säkerhet, Platstjänster, Safari-webbplatser, och välj ”När appen används”. Kom sedan tillbaka hit och tryck på Försök igen.",
     nonletta: "Det gick inte att läsa av platsen. Försök igen, eller stäng sidan och skriv butik och ort i appen.", scaduta: "Gå tillbaka till Gatebill-appen och tryck på ”Visa butiker i närheten” igen.",
@@ -67,7 +67,7 @@ const T = {
     senza: (n) => `Inga kontaktuppgifter hittades för ${n}. Stäng sidan och skriv namnet på skylten och orten i appen, annars försöker vi igen efter betalningen.`, senzaWa: (n) => `Ingen e-postadress hittades för ${n}, men ett nummer: skicka meddelandet här nedanför.`,
     waCerco: "WhatsApp: söker butikens nummer…", waNo: "WhatsApp: jag hittade inget mobilnummer till butiken.",
     wa: "Skicka på WhatsApp", waNota: (n) => `Meddelandet till ${n} är redan skrivet, med dina faktureringsuppgifter: tryck på Skicka innan du betalar.`, lento: "Sökningen fortsätter: du kan stänga sidan, resultatet syns i appen.", rete: "Ingen anslutning: försök igen.",
-    solo: (n) => `Du är hos ${n}: om 5 sekunder ber jag om fakturan.`, ferma: "Inte här, stoppa", fermato: "Stoppat: jag har inte skrivit till någon. Tryck på ”Fler butiker i närheten”, eller stäng sidan och skriv butik och ort i appen.",
+    paghi: (n) => `Du är hos ${n}. Är det du som betalar?`, pago: "Ja, jag betalar: be om fakturan", nonPago: "Nej, inte jag", nessunAvviso: "Okej, jag skriver inte till någon. Du kan stänga sidan; är du i en annan butik, tryck på ”Fler butiker i närheten”.",
     altri: "Fler butiker i närheten, upp till 500 meter", cercoAltri: "Söker butiker inom 500 meter…", scegli: "Tryck på butiken dit du är på väg: jag skriver bara till den.", filtro: "Sök på namn", niente: "Ingen butik med det namnet. Stäng sidan och skriv namn och ort i appen.",
     metri: (m) => `${m} m bort`, tipi: { food: "Kafé och restaurang", fuel: "Bensinstation", hotel: "Hotell", parking: "Parkering", shop: "Butik", other: "Företag" } },
 }[lingua];
@@ -116,11 +116,11 @@ function cerca() {
   if (!navigator.geolocation) return no();
   navigator.geolocation.getCurrentPosition(fine(async (p) => {
     try {
-      const { posti, uno } = await chiedi("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, ...await mappaVicini(p.coords) });
+      const { posti, unico } = await chiedi("vicini", { lat: p.coords.latitude, lon: p.coords.longitude, precisione: p.coords.accuracy, ...await mappaVicini(p.coords) });
       coord = p.coords;
       if (!posti.length) return altri();
       $("altri").hidden = false;
-      if (uno) return daSolo(posti[0]);
+      if (unico) return paghiTu(posti[0]);
       msg(posti.length === 1 ? T.uno : T.tocca); mostra(posti);
     } catch (e) { errore(e.message); }
   }), no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
@@ -140,10 +140,10 @@ function mostra(posti) {
   }
   $("lista").replaceChildren(...pezzi);
 }
-// Il cliente si sta spostando: sceglie dove sta andando. Aprire l'elenco ferma l'avviso automatico.
-let coord = null, solo = 0, giro = 0;
+// Il cliente si sta spostando: sceglie dove sta andando.
+let coord = null, giro = 0;
 async function altri() {
-  clearTimeout(solo); giro++;
+  giro++;
   $("altri").hidden = true; $("ancora").hidden = true; $("lista").replaceChildren(); msg(T.cercoAltri);
   try {
     const c = coord = await doveSono(coord);
@@ -152,12 +152,12 @@ async function altri() {
     msg(T.scegli); mostra(posti);
   } catch (e) { errore(e.message); $("altri").hidden = false; }
 }
-// Un solo negozio vicino: l'avviso parte da solo, con cinque secondi per fermarlo.
-function daSolo(x) {
-  const b = document.createElement("button"); solo = setTimeout(() => avvisa(x, true), 5000);
-  msg(T.solo(x.nome)); b.textContent = T.ferma; b.className = "no";
-  b.onclick = () => { clearTimeout(solo); $("lista").replaceChildren(); errore(T.fermato); };
-  $("lista").replaceChildren(b);
+// Essere in un negozio non vuol dire pagare: scrive solo chi dice di sì.
+function paghiTu(x) {
+  const si = document.createElement("button"), no = document.createElement("button");
+  msg(T.paghi(x.nome)); si.textContent = T.pago; si.className = "primary"; no.textContent = T.nonPago; no.className = "no";
+  si.onclick = () => avvisa(x); no.onclick = () => { $("lista").replaceChildren(); msg(T.nessunAvviso); };
+  $("lista").replaceChildren(si, no);
 }
 // Il messaggio WhatsApp già scritto: lo manda il cliente.
 function mostraWa(w) {
@@ -167,12 +167,12 @@ function mostraWa(w) {
   $("lista").replaceChildren(l, p);
 }
 function notaWa(t) { const p = document.createElement("p"); p.className = "hint"; p.textContent = t; $("lista").replaceChildren(p); }
-async function avvisa(x, auto = false) {
+async function avvisa(x) {
   $("lista").querySelectorAll("button").forEach((b) => b.disabled = true);
   const mio = ++giro; $("altri").hidden = true;
   msg(T.avviso(x.nome)); scrollTo(0, 0);
   try {
-    const { id } = await chiedi("avvisa", { ref: x.ref, auto });
+    const { id } = await chiedi("avvisa", { ref: x.ref });
     $("lista").replaceChildren(); msg(T.recapiti(x.nome)); $("altri").hidden = false;
     let fatto = false;
     for (let i = 0; i < 60; i++) {
