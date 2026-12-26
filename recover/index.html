@@ -53,9 +53,9 @@ function letter(l, tono, c, s, oggi, tenant) {
 }
 
 let me=null,data=null,turn=0;
-async function api(via,b={},get=false){
+async function api(via,b={},get=false,fn="gatebill-europe"){
   const {data:{session}}=await sb.auth.getSession(),body=me?{tenant_id:me.id,...b}:b;let r;
-  try{r=await fetch(`${URL_}/functions/v1/gatebill-europe/${via}${get?"?"+new URLSearchParams(body):""}`,{method:get?"GET":"POST",headers:{apikey:KEY,...(session?{Authorization:"Bearer "+session.access_token}:{}),...(get?{}:{"Content-Type":"application/json"})},body:get?undefined:JSON.stringify(body)})}catch{throw new Error("No connection: try again")}
+  try{r=await fetch(`${URL_}/functions/v1/${fn}/${via}${get?"?"+new URLSearchParams(body):""}`,{method:get?"GET":"POST",headers:{apikey:KEY,...(session?{Authorization:"Bearer "+session.access_token}:{}),...(get?{}:{"Content-Type":"application/json"})},body:get?undefined:JSON.stringify(body)})}catch{throw new Error("No connection: try again")}
   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Something went wrong: try again");return d;
 }
 const fail=(e,box="#err")=>{const x=$(box);if(x){x.innerHTML=`<p class="err" role="alert">${esc(e.message)}</p>`;x.scrollIntoView({block:"center"})}};
@@ -120,9 +120,11 @@ async function detail(id){
   if($("#rm"))$("#rm").onclick=(e)=>{if(e.target.dataset.sure)busy(e.target,async()=>{await api("remove",{id});await home()});else{e.target.dataset.sure=1;e.target.textContent="Tap again to delete"}};
   if($("#en")){let q;try{q=await api("quote",{id},true)}catch(e){if(t===turn)$("#en").innerHTML=`<h2>Entrust it to lawyers</h2><p class="m">${esc(e.message)}</p>`;return}if(t!==turn)return;
     const eu=q.route.startsWith("european"),tier=data.tiers.map(([x,p],i)=>x?`${p}% ${i?"from there ":""}up to ${money(x,"EUR").replace(".00","")}`:`${p}% above that`).join(", ");
-    $("#en").innerHTML=`<h2>Entrust it to lawyers</h2><p>${esc(WAY[q.route](c))}</p>${q.can?`<dl><dt>To recover</dt><dd>${money(q.eur,"EUR")}</dd><dt>Our fee, if we recover it all</dt><dd>${money(q.fee,"EUR")} (${q.pct}%)</dd><dt>You keep</dt><dd><b>${money(q.keep,"EUR")}</b></dd></dl><p class="m" style="margin-top:10px"><small>${tier}. You pay our fee only on what we recover. VAT and court costs are separate, and we agree them with you before spending anything.</small></p>`:q.mandate?`<p>${q.mandate.status==="signed"?"Our lawyers are working on it.":"We have your request. We will send you the contract to sign: nothing starts before that."}</p>`:"<p class='m'>Only open, undisputed invoices can be entrusted.</p>"}<div class="r">${q.can?"<button class='p' id='ok'>Ask us to recover it</button>":""}${q.mandate?.status==="requested"?"<button id='wd'>Withdraw the request</button>":""}${eu&&live?"<button id='ep'>Data for the European order</button>":""}</div>`;
+    $("#en").innerHTML=`<h2>Entrust it to lawyers</h2><p>${esc(WAY[q.route](c))}</p>${q.can?`<dl><dt>To recover</dt><dd>${money(q.eur,"EUR")}</dd><dt>Our fee, if we recover it all</dt><dd>${money(q.fee,"EUR")} (${q.pct}%)</dd><dt>You keep</dt><dd><b>${money(q.keep,"EUR")}</b></dd></dl><p class="m" style="margin-top:10px"><small>${tier}. You pay our fee only on what we recover. VAT and court costs are separate, and we agree them with you before spending anything.</small></p>`:q.mandate?`<p>${q.mandate.status==="signed"?"Our lawyers are working on it.":"We have your request. We will send you the contract to sign: nothing starts before that."}</p>`:"<p class='m'>Only open, undisputed invoices can be entrusted.</p>"}<div class="r">${q.can?"<button class='p' id='ok'>Ask us to recover it</button>":""}${q.mandate?.status==="requested"?"<button id='wd'>Withdraw the request</button>":""}${q.mandate||(q.can&&c.currency==="EUR")?"<button id='ag'>Read the agreement</button>":""}${eu&&live?"<button id='ep'>Data for the European order</button>":""}</div>`;
     if($("#ok"))$("#ok").onclick=(e)=>busy(e.target,async()=>{await api("entrust",{id,fee:q.fee});await again()});if($("#wd"))$("#wd").onclick=(e)=>busy(e.target,async()=>{await api("withdraw",{id});await again()});
-    if($("#ep"))$("#ep").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([epo(c)],{type:"text/html"}));a.download=`european-order-${c.number.replace(/[^\w-]+/g,"-")}.html`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}}
+    const save=(html,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+    if($("#ag"))$("#ag").onclick=(e)=>busy(e.target,async()=>{const d=await api("contratto",{credit_id:id},true,"gatebill-affida");if(!d.html)throw new Error("The agreement is not available right now");save(d.html,d.nome)});
+    if($("#ep"))$("#ep").onclick=()=>save(epo(c),`european-order-${c.number.replace(/[^\w-]+/g,"-")}.html`)}
 }
 start().catch((e)=>{main.innerHTML="<div id='err'></div><button onclick='location.reload()'>Try again</button>";fail(e)});
 </script></body></html>
