@@ -2530,7 +2530,7 @@ async function affScheda(cid, poi, paese = "IT") {
   const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
   if (q.attiva) {
     const f = q.attiva.status === "signed";
-    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Ti mandiamo da firmare il contratto con noi e il mandato all'avvocato. Prima della firma non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div></div>`;
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Prima che tu firmi il contratto non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div><div id="affF"></div></div>`; affFirma(cid, q.attiva);
     $("#affC").onclick = () => affContratto({ credit_id: cid });
     if (f) $("#cdSol")?.remove();
     if ($("#affR")) $("#affR").onclick = async () => { const x = await affApi("ritira", { credit_id: cid }); toast(x.error ?? "Richiesta ritirata"); poi(); };
@@ -2541,9 +2541,21 @@ async function affScheda(cid, poi, paese = "IT") {
   $("#affC").onclick = () => affContratto({ credit_id: cid });
   $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
 }
+const firApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-firma`, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+/** Firma a distanza del contratto: chi firma, poi il collegamento, poi la copia firmata. */
+async function affFirma(cid, m) {
+  const s = await firApi("stato", { credit_id: cid }, true), box = $("#affF"); if (!box || s.error) return;
+  if (s.stato === "signed") { box.innerHTML = `<p class="hint">${m.status === "signed" ? "Contratto firmato." : "Hai firmato. Ora controfirmiamo e ti diciamo il nome dell'avvocato prima che scriva al tuo cliente."}</p><button id="affD">La tua copia firmata</button>`; $("#affD").onclick = async () => { const x = await firApi("documento", { credit_id: cid }, true); if (x.error) toast(x.error); else location.href = x.url; }; return; }
+  if (m.status !== "requested") return;
+  if (s.stato === "waiting") { box.innerHTML = `<p class="hint">Il contratto è pronto da firmare. Il codice arriva per email a chi firma.</p><div class="row">${s.url ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Leggi e firma</a>` : ""}<button id="affV">Ho firmato</button></div>`; $("#affV").onclick = () => affFirma(cid, m); return; }
+  if (!s.attiva) return;
+  box.innerHTML = `<h2>Firma online</h2><p class="hint">Contiene il contratto, il mandato all'avvocato e l'informativa sui dati. Leggi tutto prima di firmare.</p><form id="affS"><label>Nome di chi firma<input type="text" name="nome" required maxlength="60"></label><label>Cognome<input type="text" name="cognome" required maxlength="60"></label><label>Codice fiscale<input type="text" name="cf" required minlength="16" maxlength="16"></label><label>Email di chi firma<input type="email" name="email" required maxlength="120"></label><label>Sede legale<input type="text" name="indirizzo" required minlength="6" maxlength="200"></label><label style="display:flex;gap:8px"><input type="checkbox" name="ok" required><span>Chi firma può rappresentare l'azienda</span></label><button class="primary">Prepara il contratto</button></form>`;
+  $("#affS").onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)), b = e.submitter; b.disabled = true; const x = await firApi("avvia", { credit_id: cid, ...v, poteri: !!v.ok }); b.disabled = false; if (x.error) toast(x.error); else affFirma(cid, m); };
+}
 async function affLista(poi) {
   const r = await affApi("richieste", {}, true), box = $("#crAff"); if (!box || !r.enabled || !r.richieste.length) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}<button data-ctr="${m.id}">Scarica contratto e mandato</button></span></li>`).join("")}</ul></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : (m.credit_signatures ?? []).some((x) => x.status === "signed") ? "Firmato dal cliente, tocca a noi" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}<button data-ctr="${m.id}">Scarica contratto e mandato</button>${(m.credit_signatures ?? []).some((x) => x.status === "signed") ? `<button data-fir="${m.id}">Copia firmata</button><button data-fir="${m.id}" data-c="registro">Registro della firma</button>` : ""}</span></li>`).join("")}</ul></div>`;
+  box.querySelectorAll("[data-fir]").forEach((b) => { b.onclick = async () => { const x = await firApi("documento", { id: b.dataset.fir, cosa: b.dataset.c ?? "contratto" }, true); if (x.error) toast(x.error); else location.href = x.url; }; });
   box.querySelectorAll("[data-ctr]").forEach((b) => { b.onclick = () => affContratto({ id: b.dataset.ctr }); });
   box.querySelectorAll("[data-aff]").forEach((b) => { b.onclick = async () => { if (!confirm(b.textContent + "?")) return; const x = await affApi("passo", { id: b.dataset.aff, status: b.dataset.a }); if (x.error) toast(x.error); poi(); }; });
 }
@@ -3163,7 +3175,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261540-europa";
+const BUILD = "202612261635-firma";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
