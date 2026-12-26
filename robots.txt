@@ -1,2 +1,4 @@
 User-agent: *
+Allow: /recupero/
+Allow: /icon.svg
 Disallow: /
