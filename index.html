@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612262330-vendita" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612270010-disdette" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -136,6 +136,7 @@ const FN_BANCA = `${SUPABASE_URL}/functions/v1/gatebill-banca`; // collega la ba
 const FN_REVOLUT = `${SUPABASE_URL}/functions/v1/gatebill-revolut`; // carta Revolut Business: la fattura senza gesti
 const FN_SCONTRINO = `${SUPABASE_URL}/functions/v1/gatebill-scontrino`; // foto dello scontrino → P.IVA → esercente
 const FN_ABB = `${SUPABASE_URL}/functions/v1/gatebill-abbonamenti`; // i tuoi abbonamenti e le disdette (privati), dietro l'interruttore della funzione
+const FN_DIS = `${SUPABASE_URL}/functions/v1/gatebill-disdici`; // disdette dei privati, automatiche per PEC
 const FN_CONT = `${SUPABASE_URL}/functions/v1/gatebill-contestazioni`; // contestazioni degli addebiti per PEC, dietro l'interruttore della funzione
 const FN_QUI = `${SUPABASE_URL}/functions/v1/gatebill-qui`; // «Sto comprando qui»: l'esercente avvisato prima del pagamento
 const FN_CRED = `${SUPABASE_URL}/functions/v1/gatebill-crediti`; // fatture emesse e non incassate, dietro l'interruttore della funzione
@@ -1521,9 +1522,9 @@ async function viewDisdici(key) {
   }
   const s = (abbData.subscriptions ?? []).find((x) => x.key === key);
   if (!s) { $("#dd").innerHTML = `<p class="hint">Questo abbonamento non compare più nei movimenti. <a href="#/abbonamenti">Torna agli abbonamenti</a></p>`; return; }
-  if (s.request && APERTA.includes(s.request.status)) { $("#dd").innerHTML = `<p>Hai già chiesto la disdetta di <b>${esc(s.name)}</b> il ${dmy(s.request.created_at)}: ${chipDisdetta(s.request.status)}</p><p><a href="#/disdette">Le mie disdette</a></p>`; return; }
+  if (s.request && APERTA.includes(s.request.status) && (abbCo() || s.request.status !== "received")) { $("#dd").innerHTML = `<p>Hai già chiesto la disdetta di <b>${esc(s.name)}</b> il ${dmy(s.request.created_at)}: ${chipDisdetta(s.request.status)}</p><p><a href="#/disdette">Le mie disdette</a></p>`; return; }
   const c = CADENZA[s.cadence] ?? [s.cadence, s.cadence];
-  const co = abbCo();
+  const co = abbCo(); if (!co) return disdiciPrivato(s, c);
   $("#dd").closest(".card").querySelector("h1").textContent = `Disdici ${s.name}`;
   $("#dd").innerHTML = `<p class="hint">Questi dati li prende Gatebill dai ${co ? "movimenti dell'azienda" : "tuoi movimenti"}.</p>
     <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 14px">
@@ -1645,6 +1646,54 @@ async function viewDisdici(key) {
   draw();
 }
 
+/** Disdetta di un privato: i dati, poi la lettera da rileggere, la delega e il documento. Parte da sola per PEC. */
+function disdiciPrivato(s, c) {
+  const box = $("#dd"), tipi = Object.entries(TIPO_SERVIZIO).map(([k, v]) => `<option value="${k}"${k === s.service_type ? " selected" : ""}>${v}</option>`).join(""), V = {};
+  box.closest(".card").querySelector("h1").textContent = `Disdici ${s.name}`;
+  const manda = (via, x) => api(via, { tenant_id: tenant.id, sub_key: s.key, service_type: V.t, contract_period: V.per || null, line_or_customer: V.linea, activation_address: V.luogo, recipient: V.pec, ...x }, { fn: FN_DIS, quiet: true }).catch((e) => ({ error: e.message }));
+  const dati = (err, serve = {}) => {
+    box.innerHTML = `<p class="hint">${eur(s.amount, s.currency)} ${esc(c[0])}, ultimo addebito il ${dmy(s.last_date)}. La disdetta è gratis e la mandiamo noi all'operatore.</p>${err ? `<div class="msg err" role="alert">${esc(err)}</div>` : ""}
+      <form id="dpF"><label for="dpT">Che servizio è</label><select id="dpT">${tipi}</select><div id="dpC"></div><div id="dpO"></div><div class="row" style="margin-top:14px"><button class="primary" id="dpG">Prepara la lettera</button><a class="btn" href="#/abbonamenti">Annulla</a></div></form>`;
+    if (V.t) $("#dpT").value = V.t;
+    const campi = () => {
+      const t = $("#dpT").value, rete = ["fissa", "mobile", "paytv"].includes(t), fw = rete && s.operator === "fastweb"; $("#dpO").innerHTML = ""; $("#dpG").hidden = false;
+      $("#dpC").innerHTML = !rete && t !== "altro" ? "" : `${fw ? `<label for="dpP">Quando hai fatto il contratto Fastweb</label><select id="dpP" required><option value="">Scegli</option><option value="fino">Fino al 13/03/2022</option><option value="dopo">Dopo il 13/03/2022 o non lo so</option></select>` : ""}
+        <label for="dpL">Numero di linea o codice cliente${rete ? "" : " (se ce l'hai)"}</label><input type="text" id="dpL" maxlength="64" style="width:100%" ${rete ? "required" : ""}>
+        ${t === "fissa" ? `<label for="dpA">Indirizzo dove è attiva la linea</label><input type="text" id="dpA" maxlength="200" style="width:100%" required>` : ""}
+        ${serve.pec || t === "altro" ? `<label for="dpE">PEC dell'operatore</label><input type="email" id="dpE" maxlength="200" style="width:100%" required autocapitalize="none"><p class="hint">È sul contratto, in bolletta o sul sito, di solito tra i contatti per reclami e recesso.</p>` : ""}`;
+      for (const [id, k] of [["dpP", "per"], ["dpL", "linea"], ["dpA", "luogo"], ["dpE", "pec"]]) if ($("#" + id) && V[k]) $("#" + id).value = V[k];
+    };
+    campi(); $("#dpT").onchange = () => { serve = {}; campi(); };
+    $("#dpF").onsubmit = async (ev) => {
+      ev.preventDefault(); Object.assign(V, { t: $("#dpT").value, per: $("#dpP")?.value ?? "", linea: $("#dpL")?.value.trim() ?? "", luogo: $("#dpA")?.value.trim() ?? "", pec: $("#dpE")?.value.trim() ?? "" });
+      const b = $("#dpG"); b.disabled = true; const x = await manda("prepara"); if (!$("#dpF")) return;
+      if (x.da_te) { b.hidden = true; $("#dpO").innerHTML = `<div class="msg info" style="margin-top:12px"><b>Questa la chiedi tu.</b> ${esc(x.da_te)}</div>`; return; }
+      if (x.error || !x.lettera) return dati(x.error ?? "Riprova"); if (!x.pec) return dati("Di questo operatore non abbiamo la PEC: scrivila qui sotto.", { pec: true }); rileggi(x);
+    };
+  };
+  const rileggi = (x) => {
+    box.innerHTML = `<p style="overflow-wrap:anywhere">La mandiamo a <b>${esc(x.pec)}</b>. Rileggila: parte così.</p><div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px;overflow-wrap:anywhere">${esc(x.lettera)}</div>
+      <form id="dpS"><label for="dpD">Il tuo documento d'identità (foto o PDF)</label><input type="file" id="dpD" required><p class="hint">Va solo all'operatore, insieme alla lettera. Nell'app non resta.</p>
+        <details style="margin:10px 0"><summary>Leggi la delega</summary><div style="white-space:pre-wrap;font-size:14px;margin-top:8px">${esc(x.delega)}</div></details>
+        <label for="dpN">Scrivi il tuo nome e cognome</label><input type="text" id="dpN" maxlength="120" autocomplete="name" style="width:100%" required>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="dpK" required> <span>Il contratto è intestato a me. Accetto la delega e le <a href="https://gatebill.it/disdette.html" target="_blank" rel="noopener">condizioni e l'informativa</a>, e chiedo di inviare subito la disdetta.</span></label>
+        <div id="dpX" role="alert"></div><div class="row" style="margin-top:14px"><button class="primary" id="dpV">Invia la disdetta</button><button type="button" id="dpB">Modifica i dati</button></div></form>`;
+    $("#dpB").onclick = () => dati(null, { pec: !x.pec_nota });
+    $("#dpS").onsubmit = async (ev) => {
+      ev.preventDefault(); const b = $("#dpV"), no = (m) => { if (!$("#dpX")) return; $("#dpX").innerHTML = `<div class="msg err" style="margin-top:10px">${esc(m)}</div>`; b.disabled = false; b.textContent = "Invia la disdetta"; }; b.disabled = true; b.textContent = "Invio…";
+      let doc; try {
+        let f = await fileFattura($("#dpD").files[0]);
+        if (/^image\//.test(f.type) && f.size > 1500000) { const m = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(m.width, m.height)), t = document.createElement("canvas"); t.width = Math.round(m.width * k); t.height = Math.round(m.height * k); t.getContext("2d").drawImage(m, 0, 0, t.width, t.height); f = new File([await new Promise((ok) => t.toBlob(ok, "image/jpeg", 0.85))], "documento.jpg", { type: "image/jpeg" }); }
+        if (!["application/pdf", "image/jpeg", "image/png"].includes(f.type)) return no("Il documento va in foto o in PDF"); if (f.size > 4000000) return no("Il file è troppo grande: al massimo 4 MB");
+        doc = { type: f.type, data: await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = ko; r.readAsDataURL(f); }) };
+      } catch { return no("Non riusciamo ad aprire il file del documento: prova con una foto"); }
+      const y = await manda("invia", { name: $("#dpN").value, confirm: $("#dpK").checked, document: doc }); if (!y.ok) return no(y.error ?? "Riprova");
+      abbData = null; toast(y.copia ? "Disdetta inviata. Ti abbiamo mandato una copia per email" : "Disdetta inviata", 6000); location.hash = "#/disdette";
+    };
+  };
+  dati();
+}
+
 async function viewDisdette() {
   main.innerHTML = `<div class="card"><h1>${abbCo() ? "Disdette" : "Le mie disdette"}</h1><div id="dl"><p class="hint">Carico…</p></div></div>`;
   const r = await api("disdette", { tenant_id: tenant.id }, { fn: FN_ABB, method: "GET", quiet: true }).catch((e) => ({ error: e.message }));
@@ -1656,10 +1705,10 @@ async function viewDisdette() {
       <span class="sub">${esc(TIPO_SERVIZIO[d.service_type] ?? d.service_type)} · chiesta il ${dmy(d.created_at)}${d.updated_at && d.updated_at.slice(0, 10) !== d.created_at.slice(0, 10) ? ` · aggiornata il ${dmy(d.updated_at)}` : ""}</span>
       ${d.line_or_customer ? `<span class="sub">Linea o codice cliente: ${esc(d.line_or_customer)}${d.activation_address ? ` · ${esc(d.activation_address)}` : ""}</span>` : ""}
       ${d.status_note ? `<span class="sub">${esc(d.status_note)}</span>` : ""}
-      ${d.send_error && d.status === "received" ? `<span class="sub"><button data-reinvia="${esc(d.id)}">Riprova l'invio</button></span>` : ""}
+      ${d.send_error && d.status === "received" ? `<span class="sub">${abbCo() ? `<button data-reinvia="${esc(d.id)}">Riprova l'invio</button>` : `<a class="btn" href="#/disdici/${encodeURIComponent(d.sub_key)}">Riprova l'invio</a>`}</span>` : ""}
       ${d.letter ? `<details><summary class="hint">La lettera confermata il ${dmy(d.confirmed_at)}</summary><textarea readonly rows="12" style="width:100%;font-size:13px">${esc(d.letter)}</textarea></details>` : ""}</span>
       <span class="cost">${d.amount != null ? `<b>${eur(d.amount, d.currency)}</b> ${esc((CADENZA[d.cadence] ?? [""])[0])}` : ""}</span></li>`).join("")}</ul>
-    <p class="hint" style="margin-top:12px">Ricevuta: l'abbiamo presa in carico. In lavorazione: prepariamo la disdetta. Inviata: è partita verso l'operatore. Da valutare: è un servizio digitale, un contratto diverso da telefono, internet e pay TV o un contratto che l'operatore fa disdire solo al titolare (come Fastweb dopo il 13/03/2022), e ti diciamo noi se possiamo aiutarti.</p>`;
+    ${abbCo() ? `<p class="hint" style="margin-top:12px">Ricevuta: l'abbiamo presa in carico. In lavorazione: prepariamo la disdetta. Inviata: è partita verso l'operatore. Da valutare: è un servizio digitale, un contratto diverso da telefono, internet e pay TV o un contratto che l'operatore fa disdire solo al titolare (come Fastweb dopo il 13/03/2022), e ti diciamo noi se possiamo aiutarti.</p>` : `<p class="hint" style="margin-top:12px">La disdetta vale di solito entro 30 giorni. L'operatore risponde direttamente a te, per email o per posta. Se gli addebiti continuano li vedi tra gli abbonamenti.</p>`}`;
   document.querySelectorAll("[data-reinvia]").forEach((b) => b.onclick = async () => {
     b.disabled = true;
     const r = await api("reinvia", { tenant_id: tenant.id, id: b.dataset.reinvia }, { fn: FN_ABB, quiet: true });
@@ -2998,7 +3047,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612262330-vendita";
+const BUILD = "202612270010-disdette";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
