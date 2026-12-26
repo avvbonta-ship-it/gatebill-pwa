@@ -96,6 +96,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <div class="brand">Gatebill <span class="hint" id="who"></span></div>
     <select id="tenantSel" hidden></select>
     <div class="spacer"></div>
+    <select data-lingue data-noen style="max-width:9em;flex:0 0 auto;order:0"></select>
     <a href="#/account" id="acct" hidden>Account</a>
     <button id="logout" hidden>Esci</button>
   </div>
@@ -121,6 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
+<script src="lingue.js?v=202612261800-lingue" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -156,7 +158,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // tools/i18n/sv.mjs sostituisce le frasi al momento della build). Le aziende in Svezia (tenant.country = SE)
 // finiscono da sole nella versione svedese, le altre in quella italiana.
 const BUILD_LANG = "it";
-const LANG = BUILD_LANG, LOC = LANG === "sv" ? "sv-SE" : "it-IT", CUR = LANG === "sv" ? "SEK" : "EUR";
+const LANG = BUILD_LANG, LOC = LANG === "sv" ? "sv-SE" : window.Lingue?.loc ?? "it-IT", CUR = LANG === "sv" ? "SEK" : "EUR";
 const eur = (n, c = CUR) => new Intl.NumberFormat(LOC, { style: "currency", currency: c }).format(Number(n));
 const dmy = (d) => d ? new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(LOC, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "";
 // La versione giusta per l'azienda scelta: se serve l'altra lingua, si cambia pagina tenendo la stessa vista.
@@ -358,7 +360,7 @@ function viewLogin(msg, next) {
     ${IOS_APP ? `<p class="hint" style="margin-top:14px">${LANG === "it" ? `Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>. ` : ""}Sei un dipendente? Chiedi un invito all'amministratore.</p>` : `<p class="hint" style="margin-top:14px">La tua azienda non è ancora su Gatebill? <a href="#/registrati">Registrala in due minuti</a>.${LANG === "it" ? ` Sei un privato? <a href="#/registrati/privato">Registrati gratis</a>.` : ""} Vuoi solo provare? <a href="#/registrati/prova">Crea un'azienda di prova</a>. Sei un dipendente? Chiedi un invito all'amministratore.</p>
     ${LANG === "it" ? `<p class="hint">Sei un esercente e vuoi la fattura al tap? <a href="#/esercente">Registra la tua attività</a>.</p>` : ""}`}
     <p class="hint">${legalLinks()}</p>
-    <p class="hint">${LANG === "sv" ? `<a href="#" id="langIt">Italiano</a> · <b>Svenska</b>` : `<b>Italiano</b> · <a href="#" id="langSv">Svenska</a>`}</p>
+    <p class="hint">${LANG === "sv" ? `<a href="#" id="langIt">Italiano</a> · <b>Svenska</b>` : `Azienda in Svezia? <a href="#" id="langSv" data-noen>Svensk version</a>`}</p>
     <p class="hint" id="installHint" hidden>Sul telefono Gatebill si installa come app: <span id="installHow"></span></p></div>`;
   installHint();
   const lk = $("#langIt") || $("#langSv");
@@ -2832,252 +2834,6 @@ function ftModulo(r, f, indietro) {
     if (location.hash === "#/fattura/" + x.fattura.id) viewFattura(x.fattura.id); else location.hash = "#/fattura/" + x.fattura.id; };
 }
 
-// ------------------------------------------------------------------ la sezione fatture e crediti in inglese
-// Si traduce ciò che appare: testi fissi da un elenco, quelli con numeri o nomi da poche regole. Le lettere ai debitori hanno la loro lingua.
-const EN_K = "gb-sezione-en", enOn = () => { try { return localStorage.getItem(EN_K) === "1"; } catch { return false; } }, enQui = () => LANG === "it" && /^#\/(fattur|credit)/.test(location.hash);
-const EN = {
-  "Costi ricorrenti": "Recurring costs",
-  "Chi ti deve soldi": "Who owes you money",
-  "Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.": "Invoices you have issued that do not show as paid yet. When the bank transfer arrives, the invoice closes by itself.",
-  "Carico…": "Loading…",
-  "Aggiungi fatture emesse": "Add issued invoices",
-  "Carica gli XML delle fatture elettroniche che hai emesso: li trovi nel cassetto fiscale o nel tuo programma di fatturazione.": "Upload the XML files of the e-invoices you have issued: you find them in the Italian tax portal or in your invoicing software.",
-  "Scrivine una a mano": "Enter one by hand",
-  "Cliente": "Customer",
-  "Numero": "Number",
-  "Importo da incassare (€)": "Amount to collect (€)",
-  "Data fattura": "Invoice date",
-  "Scadenza": "Due date",
-  "Il cliente è": "The customer is",
-  "Un'impresa o un professionista": "A business or a professional",
-  "Un privato, un condominio o un'associazione": "A private person, a building community or an association",
-  "Aggiungi": "Add",
-  "Da incassare": "To collect",
-  "Interessi di mora che puoi chiedere": "Late payment interest you can claim",
-  "Pagata": "Paid",
-  "Erano già scadute quando le hai aggiunte e nel conto non troviamo l'incasso. Magari le hai già incassate in un altro modo: su un altro conto, in contanti o trattenendo la somma. Finché non ce lo dici non prepariamo solleciti.": "They were already overdue when you added them and we cannot find the payment in the account. You may have collected them another way: on another account, in cash or by withholding the sum. Until you tell us, we do not prepare reminders.",
-  "Già incassata": "Already collected",
-  "No, me la devono": "No, they still owe it",
-  "No, me la devono ancora": "No, they still owe it",
-  "Le ho già incassate tutte": "I have collected them all",
-  "Non aggiunte:": "Not added:",
-  "Importo da incassare": "Amount to collect",
-  "Scaduto": "Overdue",
-  "Interessi di mora a oggi": "Late payment interest to date",
-  "Tasso del semestre non ancora pubblicato: importo provvisorio": "Rate for this half-year not published yet: provisional amount",
-  "Importo fisso previsto dalla legge": "Fixed sum set by law",
-  "Totale che puoi chiedere": "Total you can claim",
-  "Sollecita": "Send a reminder",
-  "Nessun sollecito ancora inviato.": "No reminder sent yet.",
-  "Promemoria gentile": "Friendly reminder",
-  "Sollecito": "Payment request",
-  "Messa in mora": "Formal notice",
-  "Altro": "More",
-  "Incassato (€)": "Collected (€)",
-  "Il giorno": "On",
-  "Segna incassato": "Mark as collected",
-  "Correggi scadenza": "Correct due date",
-  "Fascicolo per l'avvocato": "File for the lawyer",
-  "Scarica l'XML": "Download the XML",
-  "Il cliente contesta": "The customer disputes it",
-  "Chiudi: non la incasso più": "Close: I will not collect it",
-  "Falla recuperare a noi": "Let us recover it",
-  "Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.": "Our lawyers take care of it. You pay only if we recover.",
-  "Da recuperare": "To recover",
-  "A te restano": "You keep",
-  "Affida il recupero": "Entrust the recovery",
-  "Leggi il contratto": "Read the contract",
-  "Lingua": "Language",
-  "Italiano": "Italian",
-  "Inglese": "English",
-  "Francese": "French",
-  "Tedesco": "German",
-  "Spagnolo": "Spanish",
-  "Svedese": "Swedish",
-  "Email del cliente": "Customer email",
-  "Oggetto": "Subject",
-  "Testo: puoi cambiarlo": "Text: you can change it",
-  "Il messaggio parte dalla tua posta, a nome tuo. Gatebill non scrive ai tuoi clienti.": "The message goes out from your own mailbox, in your name. Gatebill does not write to your customers.",
-  "Apri nella mia posta": "Open in my mail",
-  "Copia il testo": "Copy the text",
-  "Testo copiato": "Text copied",
-  "Quando l'hai mandato:": "Once you have sent it:",
-  "raccomandata": "registered post",
-  "altro": "other",
-  "Segna come inviato": "Mark as sent",
-  "Sollecito segnato": "Reminder recorded",
-  "Solleciti inviati": "Reminders sent",
-  "PEC del cliente": "Customer certified email (PEC)",
-  "La messa in mora va mandata dalla tua PEC o con raccomandata: una email normale non basta a provarla.": "A formal notice must be sent from your certified email (PEC) or by registered post: an ordinary email is not enough proof.",
-  "Richiesta inviata": "Request sent",
-  "Richiesta ritirata": "Request withdrawn",
-  "Hai chiesto di affidarla": "You asked us to recover it",
-  "Contratto e mandato": "Contract and power of attorney",
-  "Ritira la richiesta": "Withdraw the request",
-  "Contratto e mandato firmati": "Contract and power of attorney signed",
-  "Rifiuta": "Decline",
-  "Scarica contratto e mandato": "Download contract and power of attorney",
-  "Contratto e mandato firmati?": "Contract and power of attorney signed?",
-  "Rifiuta?": "Decline?",
-  "Chiudi": "Close",
-  "Chiudi?": "Close?",
-  "Affidata ai nostri avvocati": "Entrusted to our lawyers",
-  "Che cosa contesta il cliente? (facoltativo)": "What does the customer dispute? (optional)",
-  "Contestata": "Disputed",
-  "Da controllare": "To check",
-  "Riapri": "Reopen",
-  "Incasso segnato": "Payment recorded",
-  "Incasso tolto": "Payment removed",
-  "Scadenza corretta": "Due date corrected",
-  "segnato a mano": "entered by hand",
-  "già incassata, indicato da te": "already collected, as you told us",
-  "segnata pagata nel gestionale": "marked as paid in the management software",
-  "Non è questo": "Not this one",
-  "Era già scaduta quando l'hai aggiunta. Se l'hai già incassata segnalo qui sotto; se non è stata pagata premi «No, me la devono ancora».": "It was already overdue when you added it. If you have collected it, record it below; if it has not been paid, press \"No, they still owe it\".",
-  "Fatture emesse": "Issued invoices",
-  "Scrivi la fattura, mandala allo SdI e Gatebill controlla se viene pagata.": "Write the invoice, file it with the Italian tax system (SdI) and Gatebill checks whether it is paid.",
-  "Puoi preparare le bozze. L'invio allo SdI non è ancora attivo per la tua azienda.": "You can prepare drafts. Filing with the SdI is not active for your company yet.",
-  "Questa sezione non è attiva.": "This section is not active.",
-  "Nuova fattura": "New invoice",
-  "Modifica fattura": "Edit invoice",
-  "Nessuna fattura ancora.": "No invoices yet.",
-  "Dati per le fatture": "Invoicing details",
-  "Dati salvati": "Details saved",
-  "Indirizzo della sede": "Registered address",
-  "CAP": "Postcode",
-  "Comune": "City",
-  "Prov.": "Prov.",
-  "Regime fiscale": "Tax regime",
-  "Ordinario": "Ordinary",
-  "Forfettario": "Flat-rate",
-  "IBAN per i pagamenti": "IBAN for payments",
-  "Giorni per pagare": "Days to pay",
-  "Sigla dei numeri": "Number suffix",
-  "Salva": "Save",
-  "Scegli un cliente": "Choose a customer",
-  "Nuovo cliente": "New customer",
-  "Paese": "Country",
-  "È un privato, non un'impresa": "A private person, not a business",
-  "Nome o ragione sociale": "Name or company name",
-  "Partita IVA": "VAT number",
-  "Partita IVA o codice fiscale estero": "VAT or foreign tax number",
-  "Codice fiscale": "Italian tax code",
-  "Indirizzo": "Address",
-  "Codice destinatario": "SdI recipient code",
-  "oppure PEC": "or certified email (PEC)",
-  "Che cosa fatturi": "What you are invoicing",
-  "Prezzi senza IVA.": "Prices without VAT.",
-  "Descrizione": "Description",
-  "Quantità": "Quantity",
-  "Prezzo (€)": "Price (€)",
-  "IVA": "VAT",
-  "senza IVA": "no VAT",
-  "Esente art. 10": "Exempt, art. 10",
-  "Fuori campo art. 15": "Outside scope, art. 15",
-  "Servizi a impresa estera": "Services to a foreign business",
-  "Beni a impresa UE": "Goods to an EU business",
-  "Beni fuori dalla UE": "Goods outside the EU",
-  "Togli": "Remove",
-  "Aggiungi una riga": "Add a line",
-  "Data": "Date",
-  "Da pagare entro": "To be paid by",
-  "Nota in fattura (facoltativa)": "Note on the invoice (optional)",
-  "Salva e controlla": "Save and check",
-  "Bozza": "Draft",
-  "In partenza": "Being sent",
-  "Emessa": "Issued",
-  "Scartata": "Rejected",
-  "Non partita": "Not sent",
-  "Da verificare": "To be verified",
-  "Inviata, attendo l'esito": "Sent, waiting for the outcome",
-  "Imponibile": "Net",
-  "Totale": "Total",
-  "Manda allo SdI": "File with the SdI",
-  "Modifica": "Edit",
-  "Elimina": "Delete",
-  "Eliminare questa bozza?": "Delete this draft?",
-  "Invio…": "Sending…",
-  "Pagamento e solleciti": "Payment and reminders",
-  "Copia per il cliente": "Copy for the customer",
-  "Nota di credito": "Credit note",
-  "Note di credito": "Credit notes",
-  "Ancora da pagare": "Still to be paid",
-  "Fattura non trovata.": "Invoice not found.",
-  "Lo SdI non consegna all'estero: dopo l'invio manda tu la copia al cliente": "The SdI does not deliver abroad: after filing, send the copy to the customer yourself",
-  "Senza codice né PEC: il cliente la trova nel suo cassetto fiscale, avvisalo tu": "No code or PEC: the customer finds it in the Italian tax portal, let them know",
-  "Lo SdI l'ha scartata, quindi non è emessa. Correggila e rimandala entro 5 giorni: tiene lo stesso numero.": "The SdI rejected it, so it has not been issued. Correct it and file it again within 5 days: it keeps the same number.",
-  "La rete si è interrotta durante l'invio e non sappiamo se la fattura è partita. Non rifarla: scrivici e controlliamo.": "The connection dropped while sending and we do not know whether the invoice went out. Do not redo it: write to us and we will check.",
-  "Ingiunzione europea": "European payment order",
-  "All'estero la PEC non vale: manda la messa in mora con raccomandata internazionale con avviso di ricevimento o corriere tracciato, e conserva la ricevuta.": "Italian certified email does not count abroad: send the formal notice by international registered post with proof of delivery or tracked courier, and keep the receipt.",
-  "Sì": "Yes",
-  "No": "No",
-  "Manca il nome del cliente": "The customer's name is missing",
-  "Serve la partita IVA o il codice fiscale del cliente": "The customer's VAT number or tax code is needed",
-  "La partita IVA del cliente non è giusta": "The customer's VAT number is not valid",
-  "Il codice fiscale del cliente non è giusto": "The customer's tax code is not valid",
-  "L'identificativo fiscale del cliente non è giusto": "The customer's tax number is not valid",
-  "Mancano indirizzo o comune del cliente": "The customer's address or city is missing",
-  "Mancano indirizzo o città del cliente": "The customer's address or city is missing",
-  "Il CAP del cliente deve avere 5 cifre": "The customer's postcode must have 5 digits",
-  "La provincia del cliente va scritta con due lettere, per esempio CA": "The customer's province must be two letters, for example CA",
-  "Il codice destinatario ha 7 caratteri": "The recipient code has 7 characters",
-  "Serve la partita IVA europea del cliente, oppure segna che è un privato": "The customer's EU VAT number is needed, or mark them as a private person",
-  "San Marino ha regole proprie: per ora non si può fatturare da qui": "San Marino has its own rules: it cannot be invoiced from here yet",
-  "La scadenza non può essere prima della data": "The due date cannot be before the invoice date",
-  "La data della fattura non può essere nel futuro": "The invoice date cannot be in the future",
-  "La fattura va mandata entro 12 giorni dalla sua data": "The invoice must be filed within 12 days of its date",
-  "La nota di credito supera l'importo della fattura": "The credit note exceeds the invoice amount",
-  "L'IBAN non è giusto": "The IBAN is not valid",
-  "Qualcosa non ha funzionato: riprova": "Something went wrong: try again",
-  "Il totale è cambiato: ricontrolla la fattura": "The total has changed: check the invoice again",
-  "Per un privato estero i servizi generici hanno di solito l'IVA italiana: l'esclusione vale per le imprese": "Services to a private person abroad normally carry Italian VAT: the exclusion is for businesses",
-  "scadute": "overdue",
-  "PEC": "PEC"
-};
-const EN_R = [
-  [/^Già scaduto \((\d+) fattur[ae]\)$/, (n) => `Overdue (${n} ${n === "1" ? "invoice" : "invoices"})`],
-  [/^Scaduta da (\d+) giorn[oi]$/, (n) => `${n} days overdue`], [/^Scade il (.+)$/, (d) => `Due on ${d}`], [/^Scadenza: (.+)$/, (d) => `Due date: ${d}`], [/^Rate: (.+)$/, (d) => `Instalments: ${d.replaceAll(" entro il ", " by ")}`],
-  [/^(Scadenza: .+|Rate: .+)\. La fattura non indica la scadenza: .+$/, (d) => `${enT(d)}. The invoice does not state a due date: we assumed 30 days, correct it if it is different`],
-  [/^Fattura (.+?) del (\S+?)(?:, (.+))?$/, (n, d, p) => p === "il numero arriva con l'invio" ? null : `Invoice ${n} of ${d}${p ? ", " + (enT(p) ?? p) : ""}`],
-  [/^(Fattura|Nota di credito) del (.+), il numero arriva con l'invio$/, (t, d) => `${t === "Fattura" ? "Invoice" : "Credit note"} of ${d}, the number is assigned when it is filed`],
-  [/^(Fattura|Nota di credito) senza numero$/, (t) => `${t === "Fattura" ? "Invoice" : "Credit note"} without number`], [/^Nota di credito (.+) del (.+)$/, (n, d) => `Credit note ${n} of ${d}`],
-  [/^Aspetta fino al (.+)$/, (d) => `Wait until ${d}`], [/^su ([\d.,]+ €)$/, (x) => `out of ${x}`], [/^Da fare: (.+)$/, (x) => `To do: ${(enT(x[0].toUpperCase() + x.slice(1)) ?? x).toLowerCase()}`],
-  [/^Pagate o chiuse \((\d+)\)$/, (n) => `Paid or closed (${n})`], [/^Da controllare \((\d+)\)$/, (n) => `To check (${n})`], [/^Leggo (\d+) file…$/, (n) => `Reading ${n} files…`], [/^(\d+) fattur[ae] aggiunt[ae]\.?$/, (n) => `${n} ${n === "1" ? "invoice" : "invoices"} added.`],
-  [/^(\d+) fatture segnate come incassate$/, (n) => `${n} invoices marked as collected`], [/^Segnare come già incassate tutte le (\d+) fatture da controllare\?$/, (n) => `Mark all ${n} invoices to check as already collected?`],
-  [/^(.+): Non è una fattura elettronica leggibile .+$/, (f) => `${f}: not a readable e-invoice (we need the XML, not the signed .p7m file)`], [/^(.+): Non è emessa dalla tua azienda$/, (f) => `${f}: not issued by your company`],
-  [/^Il nostro compenso \((.+)%\)$/, (p) => `Our fee (${p.replace(",", ".")}%)`],
-  [/^Più alto è il credito, più bassa è la percentuale: (.+)\. Calcolato recuperando tutto, .+$/, (x) => `The higher the claim, the lower the percentage: ${x.replaceAll(" poi fino a ", " then up to ").replaceAll(" fino a ", " up to ").replace("oltre", "above")}. Calculated on full recovery, before VAT and court costs (court fee, service of documents), which you pay only if we recover. The lawyer is included.`],
-  [/^Ti consigliamo di aspettare fino al (\S+)\. .+$/, (d) => `We suggest waiting until ${d}: give them time to pay.`], [/^Il passo giusto ora è l'avvocato: .+$/, () => "The right step now is the lawyer: you find the file below. The formal notice has expired without payment."],
-  [/^Il sollecito precedente non ha avuto effetto\.?$/, () => "The previous reminder had no effect."],
-  [/^Ti mandiamo da firmare .+ Compenso: (.+) se si recupera tutto.+$/, (x) => `We will send you the contract with us and the power of attorney for the lawyer to sign. We do not contact your customer before you sign. Fee: ${x} on full recovery, plus VAT and court costs.`],
-  [/^Ora al tuo cliente scrive l'avvocato.+ Compenso: (.+) se si recupera tutto.+$/, (x) => `The lawyer now writes to your customer: do not send further reminders. If they pay you, record it below. Fee: ${x} on full recovery, plus VAT and court costs.`],
-  [/^Recuperi affidati a noi \((\d+)\)$/, (n) => `Recoveries entrusted to us (${n})`], [/^contro (.+), fattura (.+)$/, (c, n) => `against ${c}, invoice ${n}`], [/^(Da far firmare|Contratto e mandato firmati) · compenso (.+)$/, (s, x) => `${s === "Da far firmare" ? "To be signed" : "Contract signed"} · fee ${x}`],
-  [/^Il cliente contesta(?:: (.*))?\. I solleciti sono fermi\.$/, (x) => `The customer disputes it${x ? ": " + x : ""}. Reminders are on hold.`], [/^Incassato il (.+)$/, (d) => `Collected on ${d}`],
-  [/^I numeri sono 1\/(\w+), .+$/, (x) => `Numbers are 1/${x}, 2/${x}… The suffix avoids duplicates with another invoicing program. It applies only to future invoices.`],
-  [/^Imponibile (.+ €), IVA (.+ €)$/, (a, b) => `Net ${a}, VAT ${b}`], [/^Totale (.+ €)$/, (a) => `Total ${a}`], [/^(.* )?IVA (\d+%|Esente art\. 10|Fuori campo art\. 15|Servizi a impresa estera|Beni a impresa UE|Beni fuori dalla UE)$/, (q, v) => `${q ?? ""}VAT ${enT(v) ?? v}`],
-  [/^P\. IVA (.+)$/, (x) => { const i = x.lastIndexOf(", "), p = x.slice(i + 2); return `VAT no. ${x.slice(0, i + 2)}${EN[p] ?? p}`; }], [/^C\.F\. (.+)$/, (x) => `Tax code ${x}`], [/^Codice destinatario (.+)$/, (x) => `Recipient code ${x}`], [/^Da pagare entro il (\S+?)(\. Manca il tuo IBAN.*)?$/, (d, m) => `To be paid by ${d}${m ? ". Your IBAN is missing: add it in the invoicing details" : ""}`],
-  [/^Mandare allo SdI (la nota di credito|la fattura) di (.+ €) a (.+)\? Diventa .+$/, (t, x, c) => `File the ${t === "la fattura" ? "invoice" : "credit note"} of ${x} to ${c} with the SdI? It becomes a tax document and can no longer be changed.`], [/^Partita con il numero (.+)$/, (n) => `Sent with number ${n}`],
-  [/^Storna la fattura (.+) del (.+)$/, (n, d) => `Reverses invoice ${n} of ${d}`], [/^Prima di fatturare completa i dati della tua azienda: .+$/, () => "Complete your company details below before invoicing."],
-  [/^Se non paga, nell'Unione europea .+$/, () => `If they do not pay, the European Union has the European payment order for uncontested claims and, up to €5,000, the European small claims procedure. The order is enforceable in the other EU countries except Denmark. The data is ready under "European payment order" below.`],
-  [/^Se non paga, .+$/, () => "If they do not pay, local law applies and a local lawyer is needed."],
-  [/^Se ne occupano i nostri avvocati\. Paghi solo se recuperiamo\. Il debitore è in (.+): se ne occupa uno studio partner del posto\.$/, (p) => `Our lawyers take care of it. You pay only if we recover. The debtor is in ${EN[p] ?? p}: a local partner firm handles it.`],
-  [/^Se ne occupano i nostri avvocati\. Paghi solo se recuperiamo\. Il debitore è in (.+): lì non .+$/, (p) => `Our lawyers take care of it. You pay only if we recover. The debtor is in ${EN[p] ?? p}: we have no partner firm there yet, so we look for a lawyer before accepting.`],
-  [/^È questo il pagamento della fattura (.+)\?$/, (n) => `Is this the payment of invoice ${n}?`], [/^Questa nota di credito annulla la fattura (.+)\?$/, (n) => `Does this credit note cancel invoice ${n}?`], [/^nota di credito n\. (.+) del (.+)$/, (n, d) => `credit note no. ${n} of ${d}`],
-  [/^importo esatto(.*)$/, (x) => `exact amount${x.replace("numero di fattura nella causale", "invoice number in the reference").replace("nome del cliente", "customer name")}`],
-];
-for (const p of MO_PAESI) try { EN[moPaese(p)] ??= new Intl.DisplayNames(["en"], { type: "region" }).of(p); } catch { /* nome in italiano */ }
-function enT(t) { const k = t.replace(/\s+/g, " ").trim(); if (!k || !/[a-zà-ù]/i.test(k)) return null; if (EN[k] != null) return EN[k]; for (const [r, f] of EN_R) { const m = r.exec(k); if (m) return f(...m.slice(1)); } if (window.__enManca) window.__enManca.add(k); return null; }
-function enNodo(n) {
-  if (n.nodeType === 3) { const p = n.parentElement; if (!p || /^(TEXTAREA|SCRIPT|STYLE)$/.test(p.tagName) || p.closest("[data-noen]")) return; const r = enT(n.data); if (r != null) { const s = /^(\s*)[\s\S]*?(\s*)$/.exec(n.data), v = s[1] + r + s[2]; if (v !== n.data) n.data = v; } return; }
-  if (n.nodeType === 1 && !/^(TEXTAREA|SCRIPT|STYLE)$/.test(n.tagName)) n.childNodes.forEach(enNodo);
-}
-{ const dir = window.confirm.bind(window), chi = window.prompt.bind(window); window.confirm = (m) => dir(enOn() && enQui() ? enT(m) ?? m : m); window.prompt = (m, v) => chi(enOn() && enQui() ? enT(m) ?? m : m, v); }
-new MutationObserver((l) => {
-  if (!enQui()) return;
-  if (main.querySelector("h1, #cd, #crT, .card") && !$("#enB")) { const b = document.createElement("p"); b.id = "enB"; b.dataset.noen = "1"; b.className = "hint"; b.style.cssText = "text-align:right;margin:0"; b.innerHTML = enOn() ? `<a href="#">Italiano</a> · <b>English</b>` : `<b>Italiano</b> · <a href="#">English</a>`; b.querySelector("a").onclick = (e) => { e.preventDefault(); try { localStorage.setItem(EN_K, enOn() ? "0" : "1"); } catch { /* senza memoria resta in italiano */ } dispatchEvent(new HashChangeEvent("hashchange")); }; main.prepend(b); }
-  if (enOn()) for (const m of l) { if (m.type === "characterData") enNodo(m.target); else m.addedNodes.forEach(enNodo); }
-}).observe(document.body, { childList: true, subtree: true, characterData: true });
-
 // ------------------------------------------------------------------ router
 async function route() {
   const h = location.hash || "#/mese";
@@ -3151,7 +2907,7 @@ async function route() {
   return viewMonth();
 }
 window.addEventListener("hashchange", route);
-boot();
+(window.Lingue?.pronta ?? Promise.resolve()).finally(boot);
 
 // La app sul telefono: service worker (installabile, apre anche senza rete) e il suggerimento giusto per il sistema.
 let installPrompt = null;
@@ -3175,7 +2931,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261635-firma";
+const BUILD = "202612261800-lingue";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
