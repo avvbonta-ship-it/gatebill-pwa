@@ -2523,6 +2523,25 @@ async function viewAccount() {
 // Dietro un interruttore spento per difetto (app_assets.crediti = 'on', o tenants.settings.crediti = true).
 const crOn = new Map();   // tenant.id → true/false
 const crApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: FN_CRED, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+const affApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-affida`, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+async function affScheda(cid, poi) {
+  const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
+  if (q.attiva) {
+    const f = q.attiva.status === "signed";
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Ti mandiamo da firmare il contratto con noi e il mandato all'avvocato. Prima della firma non contattiamo il tuo cliente."} Compenso: ${Number(q.attiva.fee_pct)}% di quanto si recupera.</p>${f ? "" : `<div class="row"><button id="affR">Ritira la richiesta</button></div>`}</div>`;
+    if (f) $("#cdSol")?.remove();
+    if ($("#affR")) $("#affR").onclick = async () => { const x = await affApi("ritira", { credit_id: cid }); toast(x.error ?? "Richiesta ritirata"); poi(); };
+    return;
+  }
+  if (!q.possibile) return;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.fee > q.importo * q.pct / 100 + 0.01 ? "" : ` (${q.pct}%)`}</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">Calcolato recuperando tutto. Le condizioni complete sono nel contratto e nel mandato all'avvocato, che leggi e firmi dopo.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button></div></div>`;
+  $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
+}
+async function affLista(poi) {
+  const r = await affApi("richieste", {}, true), box = $("#crAff"); if (!box || !r.enabled || !r.richieste.length) return;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}</span></li>`).join("")}</ul></div>`;
+  box.querySelectorAll("[data-aff]").forEach((b) => { b.onclick = async () => { if (!confirm(b.textContent + "?")) return; const x = await affApi("passo", { id: b.dataset.aff, status: b.dataset.a }); if (x.error) toast(x.error); poi(); }; });
+}
 function credFlag() {
   const el = $("#navCred");
   if (!tenant || tenant.kind !== "company" || LANG !== "it") { el.hidden = true; return; }
@@ -2555,7 +2574,7 @@ function crDecidi(poi) {
   main.querySelectorAll("[data-pay]").forEach((b) => { b.onclick = async () => { b.disabled = true; const r = await crApi("abbinamento", { payment_id: b.dataset.pay, ok: b.dataset.ok === "1" }); if (r.error) toast(r.error); poi(); }; });
 }
 async function viewCrediti() {
-  main.innerHTML = `<h1>Chi ti deve soldi</h1><p class="lead">Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.</p><div id="crT"></div><div id="crK"></div><div class="card" id="crL"><p class="hint">Carico…</p></div>
+  main.innerHTML = `<h1>Chi ti deve soldi</h1><p class="lead">Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.</p><div id="crT"></div><div id="crAff"></div><div id="crK"></div><div class="card" id="crL"><p class="hint">Carico…</p></div>
     <div class="card"><h2 style="margin-top:0">Aggiungi fatture emesse</h2><p class="hint">Carica gli XML delle fatture elettroniche che hai emesso: li trovi nel cassetto fiscale o nel tuo programma di fatturazione.</p>
       <div class="row"><input type="file" id="crF" accept=".xml,text/xml,application/xml" multiple aria-label="File XML delle fatture emesse"></div><div id="crE" role="status"></div>
       <details style="margin-top:10px"><summary>Scrivine una a mano</summary><form id="crM"><label for="crNome">Cliente</label><input type="text" id="crNome" required maxlength="200" style="width:100%">
@@ -2572,6 +2591,7 @@ async function viewCrediti() {
   $("#crT").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(T.da_incassare)}</b><small>Da incassare</small></div><div class="tile ${T.scaduto > 0 ? "warn" : ""}"><b>${eur(T.scaduto)}</b><small>Già scaduto (${T.scadute} ${T.scadute === 1 ? "fattura" : "fatture"})</small></div><div class="tile"><b>${eur(T.interessi)}</b><small>Interessi di mora che puoi chiedere</small></div></div>`;
   const riga = (c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a> ${crChip(c)}<span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span>${crPasso(c) ? `<span class="sub">${esc(crPasso(c))}</span>` : ""}</span><span class="cost"><b>${eur(c.situazione.stato === "pagata" ? c.payable_amount : c.situazione.residuo, c.currency)}</b>${c.situazione.pagato > 0 && c.situazione.residuo > 0 ? `<small>su ${eur(c.payable_amount, c.currency)}</small>` : ""}</span>${crProposte(c)}</li>`;
   $("#crL").innerHTML = (vive.length ? `<ul class="abb">${vive.map(riga).join("")}</ul>` : `<p class="hint">${r.crediti.length ? "Nessuna fattura da incassare." : "Nessuna fattura emessa. Aggiungile qui sotto."}</p>`) + (chiuse.length ? `<details style="margin-top:10px"><summary>Pagate o chiuse (${chiuse.length})</summary><ul class="abb">${chiuse.map(riga).join("")}</ul></details>` : "");
+  affLista(viewCrediti);
   $("#crK").innerHTML = !ctrl.length ? "" : `<div class="card"><h2 style="margin-top:0">Da controllare (${ctrl.length})</h2><p class="lead">Erano già scadute quando le hai aggiunte e nel conto non troviamo l'incasso. Magari le hai già incassate in un altro modo: su un altro conto, in contanti o trattenendo la somma. Finché non ce lo dici non prepariamo solleciti.</p><ul class="abb">${ctrl.map((c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a><span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span></span><span class="cost"><b>${eur(c.situazione.residuo, c.currency)}</b></span><span class="row" style="flex:1 0 100%"><button data-gia="${c.id}">Già incassata</button><button data-dev="${c.id}">No, me la devono</button></span>${crProposte(c)}</li>`).join("")}</ul>${ctrl.length > 1 ? `<div class="row" style="margin-top:10px"><button id="crTutte">Le ho già incassate tutte</button></div>` : ""}</div>`;
   const gia = async (ids) => { const x = await crApi("incassate", { credit_ids: ids }); if (x.error) { toast(x.error); return; } toast(x.segnate === 1 ? "Segnata come incassata" : `${x.segnate} fatture segnate come incassate`); viewCrediti(); };
   main.querySelectorAll("[data-gia]").forEach((b) => { b.onclick = () => { b.disabled = true; gia([b.dataset.gia]); }; });
@@ -2613,8 +2633,8 @@ async function viewCredito(cid) {
     ${apertaOra ? `<p class="hint">${c.installments.length > 1 ? "Rate: " + c.installments.map((x) => `${eur(x.amount, c.currency)} entro il ${dmy(x.due)}`).join(", ") : `Scadenza: ${dmy(c.installments[0]?.due)}`}${c.due_estimated ? ". La fattura non indica la scadenza: abbiamo messo 30 giorni, correggila se è diversa" : ""}</p>` : ""}
     ${c.status === "check" && s.stato !== "pagata" ? `<div class="msg info">Era già scaduta quando l'hai aggiunta. Se l'hai già incassata segnalo qui sotto; se non è stata pagata premi «No, me la devono ancora».</div>` : ""}
     ${c.status === "disputed" ? `<div class="msg info">Il cliente contesta${c.status_note ? ": " + esc(c.status_note) : ""}. I solleciti sono fermi.</div>` : ""}</div>
-    ${sc && c.status === "open" ? `<div class="card"><h2 style="margin-top:0">Sollecita</h2><p class="lead">${c.passo.azione === "aspetta" ? `Ti consigliamo di aspettare fino al ${dmy(c.passo.dal)}. ` : c.passo.azione === "avvocato" ? "Il passo giusto ora è l'avvocato: qui sotto trovi il fascicolo. " : ""}${esc(c.passo.perche)}.</p>
-      <div class="row">${Object.keys(CR_TONO).map((k) => `<button data-tono="${k}" class="${c.passo.azione === k ? "primary" : ""}">${CR_TONO[k]}</button>`).join("")}</div><div id="cdL"></div></div>` : ""}
+    ${sc && c.status === "open" ? `<div class="card" id="cdSol"><h2 style="margin-top:0">Sollecita</h2><p class="lead">${c.passo.azione === "aspetta" ? `Ti consigliamo di aspettare fino al ${dmy(c.passo.dal)}. ` : c.passo.azione === "avvocato" ? "Il passo giusto ora è l'avvocato: qui sotto trovi il fascicolo. " : ""}${esc(c.passo.perche)}.</p>
+      <div class="row">${Object.keys(CR_TONO).map((k) => `<button data-tono="${k}" class="${c.passo.azione === k ? "primary" : ""}">${CR_TONO[k]}</button>`).join("")}</div><div id="cdL"></div></div>` : ""}<div id="cdAff"></div>
     ${c.solleciti.length ? `<div class="card"><h2 style="margin-top:0">Solleciti inviati</h2><ul class="abb">${c.solleciti.map((x) => tr(CR_TONO[x.kind], `${dmy(x.sent_on)}<small>${CR_CANALE[x.channel]}</small>`)).join("")}</ul></div>` : ""}
     <div class="card"><h2 style="margin-top:0">Altro</h2>
       ${apertaOra ? `<form id="cdP" class="row"><span><label for="cdPi">Incassato (€)</label><input type="number" id="cdPi" min="0.01" max="${s.residuo}" step="0.01" value="${s.residuo}" required></span><span><label for="cdPd">Il giorno</label><input type="date" id="cdPd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${r.oggi}" max="${r.oggi}" required></span><button>Segna incassato</button></form>
@@ -2622,7 +2642,7 @@ async function viewCredito(cid) {
       <div class="row" style="margin-top:12px">${s.stato !== "pagata" ? `<button id="cdF">Fascicolo per l'avvocato</button>` : ""}${c.source !== "manuale" ? `<button id="cdX">Scarica l'XML</button>` : ""}
       ${s.stato === "pagata" ? "" : ["open", "check"].includes(c.status) ? `${c.status === "check" ? `<button class="primary" data-st="open">No, me la devono ancora</button>` : ""}<button data-st="disputed">Il cliente contesta</button><button data-st="waived">Chiudi: non la incasso più</button>` : `<button data-st="open">Riapri</button>`}</div></div>`;
   const fatto = (x, t) => { if (x.error) { toast(x.error); return false; } if (t) toast(t); viewCredito(cid); return true; };
-  crDecidi(() => viewCredito(cid));
+  crDecidi(() => viewCredito(cid)); affScheda(cid, () => viewCredito(cid));
   main.querySelectorAll("[data-annulla]").forEach((a) => { a.onclick = async (e) => { e.preventDefault(); fatto(await crApi("abbinamento", { payment_id: a.dataset.annulla, ok: false }), "Incasso tolto"); }; });
   main.querySelectorAll("[data-st]").forEach((b) => { b.onclick = async () => { let note = ""; if (b.dataset.st === "disputed") { note = prompt("Che cosa contesta il cliente? (facoltativo)"); if (note === null) return; } fatto(await crApi("modifica", { credit_id: cid, status: b.dataset.st, note })); }; });
   if ($("#cdP")) $("#cdP").onsubmit = async (e) => { e.preventDefault(); fatto(await crApi("pagato", { credit_id: cid, amount: $("#cdPi").value, date: $("#cdPd").value }), "Incasso segnato"); };
@@ -2737,7 +2757,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261430-crediti";
+const BUILD = "202612261445-affida";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
