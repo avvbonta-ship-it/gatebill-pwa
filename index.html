@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612261930-italia" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612262030-recupero" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -2540,6 +2540,7 @@ async function affScheda(cid, poi, paese = "IT") {
   }
   if (!q.possibile) return;
   box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${(q.fasce ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi" : ""} fino a ${a.toLocaleString("it-IT")} €`.replace("  ", " ") : `${p}% oltre`).join(", ")}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
+  try { if (localStorage.getItem("gb.affida")) { localStorage.removeItem("gb.affida"); box.style.scrollMarginTop = "210px"; box.scrollIntoView({ block: "start" }); } } catch { /* niente */ }   // arriva dalla pagina di recupero
   $("#affC").onclick = () => affContratto({ credit_id: cid });
   $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
 }
@@ -2552,12 +2553,15 @@ async function affFirma(cid, m) {
   if (s.stato === "waiting") { box.innerHTML = `<p class="hint">Il contratto è pronto da firmare. Il codice arriva per email a chi firma.</p><div class="row">${s.url ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Leggi e firma</a>` : ""}<button id="affV">Ho firmato</button></div>`; $("#affV").onclick = () => affFirma(cid, m); return; }
   if (!s.attiva) return;
   box.innerHTML = `<h2>Firma online</h2><p class="hint">Contiene il contratto, il mandato all'avvocato e l'informativa sui dati. Leggi tutto prima di firmare.</p><form id="affS"><label>Nome di chi firma<input type="text" name="nome" required maxlength="60"></label><label>Cognome<input type="text" name="cognome" required maxlength="60"></label><label>Codice fiscale<input type="text" name="cf" required minlength="16" maxlength="16"></label><label>Email di chi firma<input type="email" name="email" required maxlength="120"></label><label>Sede legale<input type="text" name="indirizzo" required minlength="6" maxlength="200"></label><label style="display:flex;gap:8px"><input type="checkbox" name="ok" required><span>Chi firma può rappresentare l'azienda</span></label><button class="primary">Prepara il contratto</button></form>`;
+  try { const v = JSON.parse(localStorage.getItem("gb.firma") || "{}"); for (const k of ["nome", "cognome", "email", "indirizzo"]) if (v[k]) $(`#affS [name=${k}]`).value = v[k]; } catch { /* niente */ }
   $("#affS").onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)), b = e.submitter; b.disabled = true; const x = await firApi("avvia", { credit_id: cid, ...v, poteri: !!v.ok }); b.disabled = false; if (x.error) toast(x.error); else affFirma(cid, m); };
 }
+async function crDoc(b) { const x = await api("documento", b, { fn: `${SUPABASE_URL}/functions/v1/gatebill-apri`, method: "GET", quiet: true }).catch((e) => ({ error: e.message })); if (x.error) toast(x.error); else location.href = x.url; }
 async function affLista(poi) {
   const r = await affApi("richieste", {}, true), box = $("#crAff"); if (!box || !r.enabled || !r.richieste.length) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : (m.credit_signatures ?? []).some((x) => x.status === "signed") ? "Firmato dal cliente, tocca a noi" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}<button data-ctr="${m.id}">Scarica contratto e mandato</button>${(m.credit_signatures ?? []).some((x) => x.status === "signed") ? `<button data-fir="${m.id}">Copia firmata</button><button data-fir="${m.id}" data-c="registro">Registro della firma</button>` : ""}</span></li>`).join("")}</ul></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : (m.credit_signatures ?? []).some((x) => x.status === "signed") ? "Firmato dal cliente, tocca a noi" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}<button data-ctr="${m.id}">Scarica contratto e mandato</button><button data-doc="${m.id}">Fattura</button>${(m.credit_signatures ?? []).some((x) => x.status === "signed") ? `<button data-fir="${m.id}">Copia firmata</button><button data-fir="${m.id}" data-c="registro">Registro della firma</button>` : ""}</span></li>`).join("")}</ul></div>`;
   box.querySelectorAll("[data-fir]").forEach((b) => { b.onclick = async () => { const x = await firApi("documento", { id: b.dataset.fir, cosa: b.dataset.c ?? "contratto" }, true); if (x.error) toast(x.error); else location.href = x.url; }; });
+  box.querySelectorAll("[data-doc]").forEach((b) => { b.onclick = () => crDoc({ mandate_id: b.dataset.doc }); });
   box.querySelectorAll("[data-ctr]").forEach((b) => { b.onclick = () => affContratto({ id: b.dataset.ctr }); });
   box.querySelectorAll("[data-aff]").forEach((b) => { b.onclick = async () => { if (!confirm(b.textContent + "?")) return; const x = await affApi("passo", { id: b.dataset.aff, status: b.dataset.a }); if (x.error) toast(x.error); poi(); }; });
 }
@@ -2662,7 +2666,7 @@ async function viewCredito(cid) {
   const r = await crApi("elenco", {}, true); if (!$("#cd")) return;
   if (r.error) { $("#cd").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
   const c = r.crediti?.find((x) => x.id === cid); if (!c) { $("#cd").innerHTML = `<p class="hint">Fattura non trovata.</p>`; return; }
-  const { data: pz } = await sb.from("credits").select("customer_country").eq("id", cid).maybeSingle(), paese = pz?.customer_country ?? "IT"; if (!$("#cd")) return;
+  const { data: pz } = await sb.from("credits").select("customer_country, source_ref").eq("id", cid).maybeSingle(), paese = pz?.customer_country ?? "IT"; if (!$("#cd")) return;
   const s = c.situazione, sc = s.stato === "scaduta", imp = c.customer_kind !== "other", apertaOra = s.stato !== "pagata" && c.status !== "waived";
   const tr = (a, b) => `<li style="padding:6px 0"><span class="who">${a}</span><span class="cost">${b}</span></li>`;
   $("#cd").innerHTML = `<div class="card"><h1>${esc(c.customer_name)}</h1><p>${crChip(c)} <span class="hint">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}${paese === "IT" ? "" : `, ${esc(moPaese(paese))}`}</span></p>${crProposte(c)}
@@ -2677,7 +2681,7 @@ async function viewCredito(cid) {
     <div class="card"><h2 style="margin-top:0">Altro</h2>
       ${apertaOra ? `<form id="cdP" class="row"><span><label for="cdPi">Incassato (€)</label><input type="number" id="cdPi" min="0.01" max="${s.residuo}" step="0.01" value="${s.residuo}" required></span><span><label for="cdPd">Il giorno</label><input type="date" id="cdPd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${r.oggi}" max="${r.oggi}" required></span><button>Segna incassato</button></form>
       ${c.installments.length === 1 ? `<form id="cdS" class="row"><span><label for="cdSd">Scadenza</label><input type="date" id="cdSd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${c.installments[0].due}" min="${c.doc_date}" required></span><button>Correggi scadenza</button></form>` : ""}` : ""}
-      <div class="row" style="margin-top:12px">${s.stato !== "pagata" ? `<button id="cdF">Fascicolo per l'avvocato</button>${sc && c.status === "open" && MO_UE.has(paese) && !["IT", "DK"].includes(paese) ? `<button id="cdU">Ingiunzione europea</button>` : ""}` : ""}${c.source !== "manuale" ? `<button id="cdX">Scarica l'XML</button>` : ""}
+      <div class="row" style="margin-top:12px">${s.stato !== "pagata" ? `<button id="cdF">Fascicolo per l'avvocato</button>${pz?.source_ref?.startsWith("recupero/") ? `<button id="cdO">Apri la fattura</button>` : ""}${sc && c.status === "open" && MO_UE.has(paese) && !["IT", "DK"].includes(paese) ? `<button id="cdU">Ingiunzione europea</button>` : ""}` : ""}${c.source !== "manuale" ? `<button id="cdX">Scarica l'XML</button>` : ""}
       ${s.stato === "pagata" ? "" : ["open", "check"].includes(c.status) ? `${c.status === "check" ? `<button class="primary" data-st="open">No, me la devono ancora</button>` : ""}<button data-st="disputed">Il cliente contesta</button><button data-st="waived">Chiudi: non la incasso più</button>` : `<button data-st="open">Riapri</button>`}</div></div>`;
   const fatto = (x, t) => { if (x.error) { toast(x.error); return false; } if (t) toast(t); viewCredito(cid); return true; };
   crDecidi(() => viewCredito(cid)); affScheda(cid, () => viewCredito(cid), paese);
@@ -2687,6 +2691,7 @@ async function viewCredito(cid) {
   if ($("#cdS")) $("#cdS").onsubmit = async (e) => { e.preventDefault(); fatto(await crApi("modifica", { credit_id: cid, due_date: $("#cdSd").value }), "Scadenza corretta"); };
   const scarica = (testo, tipo, nome) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([testo], { type: tipo })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   if ($("#cdF")) $("#cdF").onclick = async () => { const f = await crApi("fascicolo", { credit_id: cid }, true); if (f.error) { toast(f.error); return; } scarica(f.html, "text/html;charset=utf-8", f.nome + "-fascicolo.html"); };
+  if ($("#cdO")) $("#cdO").onclick = () => crDoc({ credit_id: cid });
   if ($("#cdU")) $("#cdU").onclick = async () => { const { data: x } = await sb.from("credits").select("xml").eq("id", cid).maybeSingle(), { data: az } = await sb.from("tenants").select("name, piva, address, cap, city, province").eq("id", tenant.id).maybeSingle(); scarica(moIngiunzione(c, s, r.oggi, paese, x?.xml ?? "", az ?? {}), "text/html;charset=utf-8", `epo-${c.number}`.replace(/[^\w-]+/g, "-") + ".html"); };
   if ($("#cdX")) $("#cdX").onclick = async () => { const f = await crApi("fascicolo", { credit_id: cid }, true); if (f.error || !f.xml) { toast(f.error ?? "XML non disponibile"); return; } scarica(f.xml, "application/xml", f.nome + ".xml"); };
   main.querySelectorAll("[data-tono]").forEach((b) => { b.onclick = async () => {
@@ -2949,7 +2954,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261930-italia";
+const BUILD = "202612262030-recupero";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
