@@ -2524,22 +2524,26 @@ async function viewAccount() {
 const crOn = new Map();   // tenant.id → true/false
 const crApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: FN_CRED, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
 const affApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-affida`, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+async function affContratto(b) { const x = await affApi("contratto", b, true); if (x.error) { toast(x.error); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([x.html], { type: "text/html;charset=utf-8" })); a.download = x.nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 async function affScheda(cid, poi) {
   const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
   if (q.attiva) {
     const f = q.attiva.status === "signed";
-    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Ti mandiamo da firmare il contratto con noi e il mandato all'avvocato. Prima della firma non contattiamo il tuo cliente."} Compenso: ${Number(q.attiva.fee_pct)}% di quanto si recupera.</p>${f ? "" : `<div class="row"><button id="affR">Ritira la richiesta</button></div>`}</div>`;
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Ti mandiamo da firmare il contratto con noi e il mandato all'avvocato. Prima della firma non contattiamo il tuo cliente."} Compenso: ${Number(q.attiva.fee_pct)}% di quanto si recupera, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div></div>`;
+    $("#affC").onclick = () => affContratto({ credit_id: cid });
     if (f) $("#cdSol")?.remove();
     if ($("#affR")) $("#affR").onclick = async () => { const x = await affApi("ritira", { credit_id: cid }); toast(x.error ?? "Richiesta ritirata"); poi(); };
     return;
   }
   if (!q.possibile) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.fee > q.importo * q.pct / 100 + 0.01 ? "" : ` (${q.pct}%)`}</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">Calcolato recuperando tutto. Le condizioni complete sono nel contratto e nel mandato all'avvocato, che leggi e firmi dopo.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button></div></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso (${q.pct}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
+  $("#affC").onclick = () => affContratto({ credit_id: cid });
   $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
 }
 async function affLista(poi) {
   const r = await affApi("richieste", {}, true), box = $("#crAff"); if (!box || !r.enabled || !r.richieste.length) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}</span></li>`).join("")}</ul></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recuperi affidati a noi (${r.richieste.length})</h2><ul class="abb">${r.richieste.map((m) => `<li><span class="who"><b>${esc(m.tenants?.name)}</b><span class="sub">contro ${esc(m.credits?.customer_name)}, fattura ${esc(m.credits?.number)}</span><span class="sub">${m.status === "signed" ? "Contratto e mandato firmati" : "Da far firmare"} · compenso ${eur(m.fee)}</span></span><span class="cost"><b>${eur(m.amount)}</b></span><span class="row" style="flex:1 0 100%">${m.status === "signed" ? `<button data-aff="${m.id}" data-a="closed">Chiudi</button>` : `<button data-aff="${m.id}" data-a="signed">Contratto e mandato firmati</button><button data-aff="${m.id}" data-a="refused">Rifiuta</button>`}<button data-ctr="${m.id}">Scarica contratto e mandato</button></span></li>`).join("")}</ul></div>`;
+  box.querySelectorAll("[data-ctr]").forEach((b) => { b.onclick = () => affContratto({ id: b.dataset.ctr }); });
   box.querySelectorAll("[data-aff]").forEach((b) => { b.onclick = async () => { if (!confirm(b.textContent + "?")) return; const x = await affApi("passo", { id: b.dataset.aff, status: b.dataset.a }); if (x.error) toast(x.error); poi(); }; });
 }
 function credFlag() {
@@ -2757,7 +2761,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261445-affida";
+const BUILD = "202612261510-contratto";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
