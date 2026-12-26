@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612262030-recupero" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612262130-abbonati" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -605,7 +605,8 @@ async function viewMonth() {
   const { from, to } = monthRange(ym);
   main.innerHTML = `<h1>${esc(tenant.name)}</h1>
     <div class="row" style="margin-bottom:12px"><input type="month" id="month" value="${ym}"><button id="export">Esporta CSV</button>${SE() ? `<button id="sie">Exportera SIE</button>` : ""}<button id="run">Aggiorna abbinamenti</button></div>
-    ${quiCard()}${sdiBanner()}<div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Caricamento…</div></div>`;
+    ${quiCard()}${sdiBanner()}<div id="crHome"></div><div id="pending"></div><div class="tiles" id="tiles"></div><div id="table"><div class="empty">Caricamento…</div></div>`;
+  crHome();
   if (!SE() && PENDING_ON) loadPending(from, to);
   $("#month").onchange = (e) => { session_.set("gb.mese", e.target.value); viewMonth(); };
   $("#run").onclick = async () => { $("#run").disabled = true; try { const r = await api("pipeline-run", {}); toast(`Pipeline: ${r.matched_auto + r.matched_periodic} abbinati, ${r.exceptions_opened} eccezioni aperte`); viewMonth(); } catch (e) { toast(e.message); $("#run").disabled = false; } };
@@ -2565,6 +2566,19 @@ async function affLista(poi) {
   box.querySelectorAll("[data-ctr]").forEach((b) => { b.onclick = () => affContratto({ id: b.dataset.ctr }); });
   box.querySelectorAll("[data-aff]").forEach((b) => { b.onclick = async () => { if (!confirm(b.textContent + "?")) return; const x = await affApi("passo", { id: b.dataset.aff, status: b.dataset.a }); if (x.error) toast(x.error); poi(); }; });
 }
+/** Le fatture già affidate: id → true se il contratto è firmato, false se manca ancora. */
+const crAffidate = async (t) => new Map(((await sb.from("credit_mandates").select("credit_id, status").eq("tenant_id", t).in("status", ["requested", "signed"])).data ?? []).map((m) => [m.credit_id, m.status === "signed"]));
+/** Le fatture scadute e non pagate in prima pagina: chi usa Gatebill non deve cercarle né caricarle. */
+async function crHome() {
+  if (tenant?.kind !== "company" || LANG !== "it") return;
+  const id = tenant.id, [r, affidate] = await Promise.all([crApi("elenco", {}, true), crAffidate(id)]); if (tenant?.id !== id || !$("#crHome") || !r.enabled) return;
+  const v = (r.crediti ?? []).filter((c) => c.status === "open" && c.situazione.stato === "scaduta" && !affidate.has(c.id)).sort((a, b) => b.situazione.scaduto - a.situazione.scaduto); if (!v.length) return;
+  const c = v[0];
+  $("#crHome").innerHTML = `<div class="card"><h2 style="margin-top:0">${v.length === 1 ? "Una fattura non pagata" : v.length + " fatture non pagate"}</h2><p class="lead">${v.length === 1 ? `${esc(c.customer_name)} doveva pagarti ${eur(c.situazione.scaduto, c.currency)} ${c.situazione.giorni === 1 ? "ieri" : c.situazione.giorni + " giorni fa"}.` : `La più alta è di ${esc(c.customer_name)}: ${eur(c.situazione.scaduto, c.currency)}.`}</p><div class="row"><a class="btn" href="#/credito/${c.id}" data-aff-vai>Affida il recupero</a><a href="#/crediti">Vedi tutte</a></div></div>`;
+  crVai($("#crHome"));
+}
+/** Un tocco porta dritto al riquadro «Falla recuperare a noi» della fattura. */
+const crVai = (dove) => dove?.querySelectorAll("[data-aff-vai]").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem("gb.affida", "1"); } catch { /* niente */ } }));
 function credFlag() {
   const el = $("#navCred");
   if (!tenant || tenant.kind !== "company" || LANG !== "it") { el.hidden = true; return; }
@@ -2621,16 +2635,16 @@ async function viewCrediti() {
         <div class="row"><span><label for="crDat">Data fattura</label><input type="date" id="crDat" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span><span><label for="crSca">Scadenza</label><input type="date" id="crSca" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span></div>
         <label for="crPiva">Partita IVA del cliente (se ce l'ha)</label><input type="text" id="crPiva" inputmode="numeric" maxlength="13" size="14"><label for="crMail">Email del cliente (facoltativa)</label><input type="email" id="crMail" maxlength="120" style="width:100%"><label for="crTipo">Il cliente è</label><select id="crTipo"><option value="company">Un'impresa o un professionista</option><option value="other">Un privato, un condominio o un'associazione</option></select>
         <div class="row" style="margin-top:12px"><button class="primary">Aggiungi</button></div></form></details></div>`;
-  const id = tenant.id, r = await crApi("elenco", {}, true);
+  const id = tenant.id, [r, affidate] = await Promise.all([crApi("elenco", {}, true), crAffidate(id)]);
   if (tenant?.id !== id || !$("#crL")) return;
   if (r.error) { $("#crL").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
   if (!r.enabled) { location.replace("#/mese"); return; }
   const T = r.totali, ctrl = r.crediti.filter((c) => c.status === "check" && c.situazione.stato !== "pagata"), vive = r.crediti.filter((c) => c.situazione.stato !== "pagata" && !["waived", "check"].includes(c.status)).sort((a, b) => b.situazione.giorni - a.situazione.giorni || String(a.situazione.prossima_scadenza).localeCompare(String(b.situazione.prossima_scadenza)));
   const chiuse = r.crediti.filter((c) => !vive.includes(c) && !ctrl.includes(c)).reverse();
   $("#crT").innerHTML = `<div class="tiles"><div class="tile"><b>${eur(T.da_incassare)}</b><small>Da incassare</small></div><div class="tile ${T.scaduto > 0 ? "warn" : ""}"><b>${eur(T.scaduto)}</b><small>Già scaduto (${T.scadute} ${T.scadute === 1 ? "fattura" : "fatture"})</small></div><div class="tile"><b>${eur(T.interessi)}</b><small>Interessi di mora che puoi chiedere</small></div></div>`;
-  const riga = (c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a> ${crChip(c)}<span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span>${crPasso(c) ? `<span class="sub">${esc(crPasso(c))}</span>` : ""}</span><span class="cost"><b>${eur(c.situazione.stato === "pagata" ? c.payable_amount : c.situazione.residuo, c.currency)}</b>${c.situazione.pagato > 0 && c.situazione.residuo > 0 ? `<small>su ${eur(c.payable_amount, c.currency)}</small>` : ""}</span>${crProposte(c)}</li>`;
+  const riga = (c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a> ${crChip(c)}<span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span>${!affidate.has(c.id) && crPasso(c) ? `<span class="sub">${esc(crPasso(c))}</span>` : ""}</span><span class="cost"><b>${eur(c.situazione.stato === "pagata" ? c.payable_amount : c.situazione.residuo, c.currency)}</b>${c.situazione.pagato > 0 && c.situazione.residuo > 0 ? `<small>su ${eur(c.payable_amount, c.currency)}</small>` : ""}</span>${affidate.has(c.id) ? `<span class="sub" style="flex:1 0 100%">${affidate.get(c.id) ? "Affidata: se ne occupa l'avvocato" : "Affidata: manca il contratto firmato"}</span>` : c.status === "open" && c.situazione.stato === "scaduta" ? `<span class="row" style="flex:1 0 100%"><a class="btn" href="#/credito/${c.id}" data-aff-vai>Affida il recupero</a></span>` : ""}${crProposte(c)}</li>`;
   $("#crL").innerHTML = (vive.length ? `<ul class="abb">${vive.map(riga).join("")}</ul>` : `<p class="hint">${r.crediti.length ? "Nessuna fattura da incassare." : "Nessuna fattura emessa. Aggiungile qui sotto."}</p>`) + (chiuse.length ? `<details style="margin-top:10px"><summary>Pagate o chiuse (${chiuse.length})</summary><ul class="abb">${chiuse.map(riga).join("")}</ul></details>` : "");
-  affLista(viewCrediti);
+  affLista(viewCrediti); crVai($("#crL"));
   $("#crK").innerHTML = !ctrl.length ? "" : `<div class="card"><h2 style="margin-top:0">Da controllare (${ctrl.length})</h2><p class="lead">Erano già scadute quando le hai aggiunte e nel conto non troviamo l'incasso. Magari le hai già incassate in un altro modo: su un altro conto, in contanti o trattenendo la somma. Finché non ce lo dici non prepariamo solleciti.</p><ul class="abb">${ctrl.map((c) => `<li><span class="who"><a href="#/credito/${c.id}"><b>${esc(c.customer_name)}</b></a><span class="sub">Fattura ${esc(c.number)} del ${dmy(c.doc_date)}</span></span><span class="cost"><b>${eur(c.situazione.residuo, c.currency)}</b></span><span class="row" style="flex:1 0 100%"><button data-gia="${c.id}">Già incassata</button><button data-dev="${c.id}">No, me la devono</button></span>${crProposte(c)}</li>`).join("")}</ul>${ctrl.length > 1 ? `<div class="row" style="margin-top:10px"><button id="crTutte">Le ho già incassate tutte</button></div>` : ""}</div>`;
   const gia = async (ids) => { const x = await crApi("incassate", { credit_ids: ids }); if (x.error) { toast(x.error); return; } toast(x.segnate === 1 ? "Segnata come incassata" : `${x.segnate} fatture segnate come incassate`); viewCrediti(); };
   main.querySelectorAll("[data-gia]").forEach((b) => { b.onclick = () => { b.disabled = true; gia([b.dataset.gia]); }; });
@@ -2867,7 +2881,7 @@ async function route() {
   if (IOS_APP && (h.startsWith("#/esercente") || (h.startsWith("#/registrati") && !h.includes("privato")) || h.startsWith("#/nuova-azienda"))) { location.replace("#/mese"); return; }
   if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : h.includes("prova") ? "test" : "company"; return viewSignup(); }
   if (h.startsWith("#/esercente")) return viewMerchantSignup();
-  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode ? h : undefined); }
+  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode || /^#\/(crediti$|credito\/|fatture$|fattura\/)/.test(h) ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
     if (h.startsWith("#/account")) return viewAccount();
@@ -2954,7 +2968,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612262030-recupero";
+const BUILD = "202612262130-abbonati";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
