@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612262300-cartelle" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612262330-vendita" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -1537,6 +1537,7 @@ async function viewDisdici(key) {
     <div id="ddBody"></div>`;
   const PERIODO_FW = { fino: "Fino al 13/03/2022", dopo: "Dopo il 13/03/2022", non_so: "Non lo so" };
   if (co && !abbData.can_cancel) { $("#dd").innerHTML = `<p class="hint">La disdetta la chiede l'amministratore dell'azienda.</p>`; return; }
+  if (co) { const v = await ftApi("elenco", { solo: "stato" }, true); if (!$("#dd")) return; if (v.invio === false) { $("#dd").innerHTML = `<p>Per disdire <b>${esc(s.name)}</b> a nome della società serve prima la conferma dell'azienda.</p><div id="ddAz"></div>`; aziAttiva($("#ddAz"), v.attesa, () => viewDisdici(key)); return; } }
   const draw = () => {
     const t = $("#ddType").value, en = co && t === "energia", dg = co && t === "digitale" && !s.intermediary, op = ["fissa", "mobile", "paytv"].includes(t) || en || dg;
     const fw = op && s.operator === "fastweb", il = op && s.operator === "iliad";
@@ -1560,7 +1561,7 @@ async function viewDisdici(key) {
       ${t === "fissa" ? `<label>Indirizzo dove è attiva la linea</label><input type="text" id="ddAddr" maxlength="200" style="width:100%" placeholder="via, numero, CAP, comune" autocomplete="street-address">` : ""}
       <label>Nota (facoltativa)</label><textarea id="ddNote" maxlength="500" rows="2" style="width:100%"></textarea>
       ${co ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn);margin-top:14px;font-size:13.5px;line-height:1.5">
-        <b>BOZZA: condizioni da approvare.</b> Incluso nel piano Pro, senza costi a disdetta. Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. La delega alle disdette la accetta una volta, con un clic, chi rappresenta la società; ogni disdetta la conferma un amministratore. ${il ? "Spediamo a Iliad per raccomandata il suo modulo di recesso, firmato dal legale rappresentante," : dg ? "Inviamo la lettera al fornitore per PEC, o per email se è estero," : "Inviamo la lettera all'operatore per PEC, o per raccomandata se l'operatore non accetta la PEC,"} e vi teniamo aggiornati qui. ${dg ? "Eventuali rinnovi già pagati di solito non si rimborsano." : "Eventuali costi di disattivazione li chiede l'operatore."}</div>
+        Incluso in Gatebill, senza costi a disdetta. Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. La delega alle disdette la accetta una volta, con un clic, chi rappresenta la società; ogni disdetta la conferma un amministratore. ${il ? "Spediamo a Iliad per raccomandata il suo modulo di recesso, firmato dal legale rappresentante," : dg ? "Inviamo la lettera al fornitore per PEC, o per email se è estero," : "Inviamo la lettera all'operatore per PEC, o per raccomandata se l'operatore non accetta la PEC,"} e vi teniamo aggiornati qui. ${dg ? "Eventuali rinnovi già pagati di solito non si rimborsano." : "Eventuali costi di disattivazione li chiede l'operatore."}</div>
       <div id="ddLetter"></div>
       <div class="row" style="margin-top:14px"><button class="primary" id="ddPrev">Prepara la lettera di recesso</button><a href="#/abbonamenti"><button>Annulla</button></a></div>` : `<div class="card" style="background:var(--warn-bg);border-color:var(--warn);margin-top:14px;font-size:13.5px;line-height:1.5">
         <b>BOZZA: condizioni da approvare.</b> Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. Dopo la richiesta ti mandiamo la delega da firmare; ${canale} e ti teniamo aggiornato qui. Si pagano 19 €, IVA inclusa, solo a disdetta riuscita; eventuali costi di disattivazione li chiede l'operatore. La richiesta non ti impegna: il contratto nasce solo con la delega firmata.</div>
@@ -2824,13 +2825,24 @@ function fatFlag() {
   api("elenco", { tenant_id: id, solo: "stato" }, { fn: FN_FAT, method: "GET", quiet: true }).then((r) => { ftOn.set(id, r.enabled === true); if (tenant?.id === id) el.hidden = !ftOn.get(id); }).catch(() => {});
 }
 async function ftCarica() { const r = await ftApi("elenco", {}, true); if (r.error || !r.enabled) { main.innerHTML = `<div class="card"><p>${esc(r.error ?? "Questa sezione non è attiva.")}</p></div>`; return null; } return r; }
+/** Il codice alla PEC del Registro Imprese: accende l'invio delle fatture e delle disdette, senza che nessuno di Gatebill intervenga. */
+function aziAttiva(box, stato, poi) {
+  if (!box) return; const capo = role === "admin", mostra = (attesa, err) => {
+    box.innerHTML = `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">Conferma la tua azienda</h2>${err ? `<div class="msg err" role="alert">${esc(err)}</div>` : ""}
+      ${!capo ? `<p class="hint">La conferma la fa l'amministratore dell'azienda.</p>` : attesa ? `<p>Abbiamo mandato un codice a <b>${esc(attesa)}</b>. Vale 48 ore.</p><form id="azF"><label for="azC">Codice di 6 cifre</label><input type="text" id="azC" inputmode="numeric" autocomplete="one-time-code" maxlength="8" size="10" required><div class="row" style="margin-top:10px"><button class="primary">Conferma</button><button type="button" id="azR">Manda un altro codice</button></div></form>` : `<p>Serve una volta sola. Mandiamo un codice alla PEC della tua azienda, quella del Registro Imprese: così nessuno può mandare fatture o disdette a nome tuo.</p><button class="primary" id="azR">Manda il codice alla PEC</button>`}</div>`;
+    if ($("#azR")) $("#azR").onclick = async (e) => { e.target.disabled = true; e.target.textContent = "Invio…"; const x = await ftApi("attiva"); if (x.invio) return poi(); mostra(x.attesa ?? attesa, x.error); };
+    if ($("#azF")) $("#azF").onsubmit = async (e) => { e.preventDefault(); e.submitter.disabled = true; const x = await ftApi("conferma", { code: $("#azC").value }); if (x.invio) { toast("Azienda confermata"); return poi(); } mostra(x.error && /scaduto|Troppi/.test(x.error) ? null : attesa, x.error); };
+  };
+  mostra(stato);
+}
 async function viewFatture() {
   main.innerHTML = `<p class="hint">Carico…</p>`; const id = tenant.id, r = await ftCarica(); if (!r || tenant.id !== id) return;
   const im = r.impostazioni, az = r.azienda, voce = (f) => `<li><span class="who"><a href="#/fattura/${f.id}"><b>${esc(f.customer.name)}</b></a> ${ftChip(f)}<span class="sub">${ftTipo(f)} ${f.number ? `${esc(f.number)} del ${dmy(f.doc_date)}` : "senza numero"}</span></span><span class="cost"><b>${f.doc_type === "TD04" ? "− " : ""}${eur(f.gross)}</b></span></li>`;
   main.innerHTML = `<h1>Fatture emesse</h1><p class="lead">Scrivi la fattura, mandala allo SdI e Gatebill controlla se viene pagata.</p>
     ${az.manca.length ? `<div class="msg err">Prima di fatturare completa i dati della tua azienda: ${esc(az.manca.join(", "))}.</div>` : ""}
-    ${r.invio ? "" : `<div class="msg info">Puoi preparare le bozze. L'invio allo SdI non è ancora attivo per la tua azienda.</div>`}
+    ${r.invio ? "" : `<div class="msg info">Puoi già preparare le bozze. Per mandarle allo SdI conferma prima la tua azienda.</div><div id="ftAz"></div>`}
     <div class="row"><button class="primary" id="ftN">Nuova fattura</button>${$("#navCred").hidden ? "" : `<a href="#/crediti">Chi ti deve soldi</a>`}</div>
+    <p class="hint">Per la conservazione a norma aderisci al servizio gratuito dell'Agenzia delle Entrate, nel portale Fatture e Corrispettivi.</p>
     <div class="card" style="margin-top:12px">${r.fatture.length ? `<ul class="abb">${r.fatture.map(voce).join("")}</ul>` : `<p class="hint">Nessuna fattura ancora.</p>`}</div>
     <details class="card" ${az.manca.length ? "open" : ""}><summary>Dati per le fatture</summary><form id="ftI">
       <label for="fiA">Indirizzo della sede</label><input type="text" id="fiA" value="${esc(az.address ?? "")}" maxlength="60" required style="width:100%">
@@ -2839,7 +2851,7 @@ async function viewFatture() {
       <label for="fiB">IBAN per i pagamenti</label><input type="text" id="fiB" value="${esc(im.iban ?? "")}" style="width:100%" maxlength="42">
       <div class="row"><span><label for="fiG">Giorni per pagare</label><input type="number" id="fiG" value="${im.giorni}" min="0" max="365" required></span><span><label for="fiS">Sigla dei numeri</label><input type="text" id="fiS" value="${esc(im.sezionale)}" size="6" maxlength="5" required></span></div>
       <p class="hint">I numeri sono 1/${esc(im.sezionale)}, 2/${esc(im.sezionale)}… La sigla evita doppioni con un altro programma di fatturazione. Vale solo per le prossime fatture.</p><button>Salva</button></form></details>`;
-  $("#ftN").onclick = () => { location.hash = "#/fattura/nuova"; };
+  $("#ftN").onclick = () => { location.hash = "#/fattura/nuova"; }; aziAttiva($("#ftAz"), r.attesa, viewFatture);
   $("#ftI").onsubmit = async (e) => { e.preventDefault(); const x = await ftApi("impostazioni", { address: $("#fiA").value, cap: $("#fiC").value, city: $("#fiM").value, province: $("#fiP").value, regime: $("#fiR").value, iban: $("#fiB").value, giorni: Number($("#fiG").value), sezionale: $("#fiS").value }); toast(x.error ?? "Dati salvati"); if (!x.error) viewFatture(); };
 }
 async function viewFattura(fid, modifica) {
@@ -2851,7 +2863,7 @@ async function viewFattura(fid, modifica) {
     ${f.error && !libera ? "" : f.error ? `<div class="msg err">${esc(f.error)}</div>` : ""}${f.status === "uncertain" ? `<div class="msg err">La rete si è interrotta durante l'invio e non sappiamo se la fattura è partita. Non rifarla: scrivici e controlliamo.</div>` : ""}${f.status === "rejected" ? `<div class="msg info">Lo SdI l'ha scartata, quindi non è emessa. Correggila e rimandala entro 5 giorni: tiene lo stesso numero.</div>` : ""}
     <ul class="abb">${f.lines.map((l) => tr(`${esc(l.description)}<span class="sub">${l.qty !== 1 ? `${String(l.qty).replace(".", ",")} × ${eur(l.price)}, ` : ""}${forf && libera ? "senza IVA" : `IVA ${FT_IVA[l.vat] ?? esc(l.vat)}`}</span>`, eur(l.qty * l.price))).join("")}${tr("Imponibile", eur(f.net))}${tr("IVA", eur(f.vat))}${tr("<b>Totale</b>", `<b>${eur(f.gross)}</b>`)}</ul>
     <p class="hint">${c.piva ? `P. IVA ${esc(c.piva)}, ` : c.cf ? `C.F. ${esc(c.cf)}, ` : ""}${esc(c.address)}, ${est ? `${esc(c.city)}, ${esc(moPaese(c.country))}` : `${esc(c.cap)} ${esc(c.city)} (${esc(c.province)})`}<br>${est ? "Lo SdI non consegna all'estero: dopo l'invio manda tu la copia al cliente" : c.sdi_code ? `Codice destinatario ${esc(c.sdi_code)}` : c.pec ? `PEC ${esc(c.pec)}` : "Senza codice né PEC: il cliente la trova nel suo cassetto fiscale, avvisalo tu"}${f.due_date ? `<br>Da pagare entro il ${dmy(f.due_date)}${r.impostazioni.iban ? "" : ". Manca il tuo IBAN: aggiungilo nei dati per le fatture"}` : ""}${madre ? `<br>Storna la fattura ${esc(madre.number)} del ${dmy(madre.doc_date)}` : ""}${f.causale ? `<br>${esc(f.causale)}` : ""}</p>
-    <div class="row">${libera ? `${r.invio ? `<button class="primary" id="ftV">Manda allo SdI</button>` : ""}<button id="ftM">Modifica</button>${!f.number ? `<button id="ftE">Elimina</button>` : ""}` : ""}${f.credit_id && f.doc_type === "TD01" ? `<a href="#/credito/${f.credit_id}">Pagamento e solleciti</a>` : ""}${["sent", "delivered"].includes(f.status) ? `<button id="ftY" class="${est ? "primary" : ""}">Copia per il cliente</button><button id="ftX">Scarica l'XML</button>` : ""}${f.doc_type === "TD01" && ["sent", "delivered"].includes(f.status) ? `<button id="ftC">Nota di credito</button>` : ""}</div></div>
+    <div class="row">${libera ? `${r.invio ? `<button class="primary" id="ftV">Manda allo SdI</button>` : `<a class="btn" href="#/fatture">Conferma l'azienda per mandarla</a>`}<button id="ftM">Modifica</button>${!f.number ? `<button id="ftE">Elimina</button>` : ""}` : ""}${f.credit_id && f.doc_type === "TD01" ? `<a href="#/credito/${f.credit_id}">Pagamento e solleciti</a>` : ""}${["sent", "delivered"].includes(f.status) ? `<button id="ftY" class="${est ? "primary" : ""}">Copia per il cliente</button><button id="ftX">Scarica l'XML</button>` : ""}${f.doc_type === "TD01" && ["sent", "delivered"].includes(f.status) ? `<button id="ftC">Nota di credito</button>` : ""}</div></div>
     ${note.length ? `<div class="card"><h2 style="margin-top:0">Note di credito</h2><ul class="abb">${note.map((n) => tr(`<a href="#/fattura/${n.id}">${n.number ? esc(n.number) : "Bozza"}</a> ${ftChip(n)}`, `− ${eur(n.gross)}`)).join("")}</ul></div>` : ""}`;
   const fatto = (x, t) => { if (x.error) { toast(x.error, 7000); } else if (t) toast(t); viewFattura(fid); };
   if ($("#ftM")) $("#ftM").onclick = () => viewFattura(fid, true);
@@ -2986,7 +2998,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612262300-cartelle";
+const BUILD = "202612262330-vendita";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
