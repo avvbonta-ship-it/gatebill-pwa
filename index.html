@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612270111-paghitu" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612262254-demoauto" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -2008,7 +2008,7 @@ async function viewQui() {
     ${quiSafari()}
     <div id="qAuto"></div>
     <div id="qMiei"></div>`;
-  if (!quiDemo()) APP_AUTO?.postMessage({ azione: "stato" });
+  APP_AUTO?.postMessage({ azione: "stato" });
   APP_ACQUISTI?.postMessage({ azione: "stato" });
   if ($("#qContForm")) $("#qContForm").onsubmit = salvaContatti;
   if (APP_NEGOZIO) {
@@ -3050,7 +3050,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612270111-paghitu";
+const BUILD = "202612262254-demoauto";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
