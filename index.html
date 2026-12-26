@@ -108,6 +108,7 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/abbonamenti" id="navAbb" hidden>Abbonamenti</a>
     <a href="#/disdette" id="navDis" hidden>Disdette</a>
     <a href="#/contestazioni" id="navCont" hidden>Contestazioni</a>
+    <a href="#/fatture" id="navFat" hidden>Fatture emesse</a>
     <a href="#/crediti" id="navCred" hidden>Chi ti deve soldi</a>
     <a href="#/documenti">Documenti</a>
     <a href="#/tocchi" data-it>Tocchi</a>
@@ -2667,6 +2668,81 @@ async function viewCredito(cid) {
   }; });
 }
 
+// ------------------------------------------------------------------ fatture emesse: scriverle e mandarle allo SdI (solo aziende)
+// Funzione gatebill-fatture. Il numero nasce all'invio; una fattura partita non si modifica, si storna con una nota di credito.
+const FN_FAT = `${SUPABASE_URL}/functions/v1/gatebill-fatture`, ftOn = new Map(), FT_IVA = { "22": "22%", "10": "10%", "5": "5%", "4": "4%", "N4": "Esente art. 10", "N1": "Fuori campo art. 15" };
+const FT_STATO = { draft: ["Bozza", "imported"], sending: ["In partenza", "imported"], sent: ["Inviata, attendo l'esito", "imported"], delivered: ["Emessa", "closed"], rejected: ["Scartata", "exception"], error: ["Non partita", "exception"], uncertain: ["Da verificare", "exception"] };
+const ftApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: FN_FAT, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
+const ftTipo = (f) => f.doc_type === "TD04" ? "Nota di credito" : "Fattura", ftChip = (f) => { const p = f.doc_type === "TD01" && ["sent", "delivered"].includes(f.status) && f.incassato >= f.gross - 0.01, [t, k] = p ? ["Pagata", "closed"] : FT_STATO[f.status]; return `<span class="chip ${k}">${t}</span>`; };
+const FT_DATA = 'style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)"';
+function fatFlag() {
+  const el = $("#navFat");
+  if (!tenant || tenant.kind !== "company" || LANG !== "it") { el.hidden = true; return; }
+  if (ftOn.has(tenant.id)) { el.hidden = !ftOn.get(tenant.id); return; }
+  el.hidden = true; const id = tenant.id; ftOn.set(id, false);
+  api("elenco", { tenant_id: id, solo: "stato" }, { fn: FN_FAT, method: "GET", quiet: true }).then((r) => { ftOn.set(id, r.enabled === true); if (tenant?.id === id) el.hidden = !ftOn.get(id); }).catch(() => {});
+}
+async function ftCarica() { const r = await ftApi("elenco", {}, true); if (r.error || !r.enabled) { main.innerHTML = `<div class="card"><p>${esc(r.error ?? "Questa sezione non è attiva.")}</p></div>`; return null; } return r; }
+async function viewFatture() {
+  main.innerHTML = `<p class="hint">Carico…</p>`; const id = tenant.id, r = await ftCarica(); if (!r || tenant.id !== id) return;
+  const im = r.impostazioni, az = r.azienda, voce = (f) => `<li><span class="who"><a href="#/fattura/${f.id}"><b>${esc(f.customer.name)}</b></a> ${ftChip(f)}<span class="sub">${ftTipo(f)} ${f.number ? `${esc(f.number)} del ${dmy(f.doc_date)}` : "senza numero"}</span></span><span class="cost"><b>${f.doc_type === "TD04" ? "− " : ""}${eur(f.gross)}</b></span></li>`;
+  main.innerHTML = `<h1>Fatture emesse</h1><p class="lead">Scrivi la fattura, mandala allo SdI e Gatebill controlla se viene pagata.</p>
+    ${az.manca.length ? `<div class="msg err">Prima di fatturare completa i dati della tua azienda: ${esc(az.manca.join(", "))}.</div>` : ""}
+    ${r.invio ? "" : `<div class="msg info">Puoi preparare le bozze. L'invio allo SdI non è ancora attivo per la tua azienda.</div>`}
+    <div class="row"><button class="primary" id="ftN">Nuova fattura</button>${$("#navCred").hidden ? "" : `<a href="#/crediti">Chi ti deve soldi</a>`}</div>
+    <div class="card" style="margin-top:12px">${r.fatture.length ? `<ul class="abb">${r.fatture.map(voce).join("")}</ul>` : `<p class="hint">Nessuna fattura ancora.</p>`}</div>
+    <details class="card" ${az.manca.length ? "open" : ""}><summary>Dati per le fatture</summary><form id="ftI">
+      <label for="fiA">Indirizzo della sede</label><input type="text" id="fiA" value="${esc(az.address ?? "")}" maxlength="60" required style="width:100%">
+      <div class="row"><span><label for="fiC">CAP</label><input type="text" id="fiC" value="${esc(az.cap ?? "")}" inputmode="numeric" size="6" maxlength="5" required></span><span><label for="fiM">Comune</label><input type="text" id="fiM" value="${esc(az.city ?? "")}" size="14" maxlength="60" required></span><span><label for="fiP">Prov.</label><input type="text" id="fiP" value="${esc(az.province ?? "")}" size="3" maxlength="2" required></span></div>
+      <label for="fiR">Regime fiscale</label><select id="fiR"><option value="RF01">Ordinario</option><option value="RF19"${im.regime === "RF19" ? " selected" : ""}>Forfettario</option></select>
+      <label for="fiB">IBAN per i pagamenti</label><input type="text" id="fiB" value="${esc(im.iban ?? "")}" style="width:100%" maxlength="42">
+      <div class="row"><span><label for="fiG">Giorni per pagare</label><input type="number" id="fiG" value="${im.giorni}" min="0" max="365" required></span><span><label for="fiS">Sigla dei numeri</label><input type="text" id="fiS" value="${esc(im.sezionale)}" size="6" maxlength="5" required></span></div>
+      <p class="hint">I numeri sono 1/${esc(im.sezionale)}, 2/${esc(im.sezionale)}… La sigla evita doppioni con un altro programma di fatturazione. Vale solo per le prossime fatture.</p><button>Salva</button></form></details>`;
+  $("#ftN").onclick = () => { location.hash = "#/fattura/nuova"; };
+  $("#ftI").onsubmit = async (e) => { e.preventDefault(); const x = await ftApi("impostazioni", { address: $("#fiA").value, cap: $("#fiC").value, city: $("#fiM").value, province: $("#fiP").value, regime: $("#fiR").value, iban: $("#fiB").value, giorni: Number($("#fiG").value), sezionale: $("#fiS").value }); toast(x.error ?? "Dati salvati"); if (!x.error) viewFatture(); };
+}
+async function viewFattura(fid, modifica) {
+  main.innerHTML = `<p class="hint">Carico…</p>`; const id = tenant.id, r = await ftCarica(); if (!r || tenant.id !== id) return;
+  const f = fid ? r.fatture.find((x) => x.id === fid) : null, indietro = `<p><a href="#/fatture">Fatture emesse</a></p>`; if (fid && !f) { main.innerHTML = indietro + `<div class="card"><p>Fattura non trovata.</p></div>`; return; }
+  const libera = !f || ["draft", "rejected", "error"].includes(f.status); if (libera && (!f || modifica)) return ftModulo(r, f, indietro);
+  const forf = r.impostazioni.regime === "RF19", note = r.fatture.filter((x) => x.linked_id === f.id), madre = r.fatture.find((x) => x.id === f.linked_id), c = f.customer, tr = (a, b) => `<li style="padding:6px 0"><span class="who">${a}</span><span class="cost">${b}</span></li>`;
+  main.innerHTML = `${indietro}<div class="card"><h1>${esc(c.name)}</h1><p>${ftChip(f)} <span class="hint">${ftTipo(f)} ${f.number ? `${esc(f.number)} del ${dmy(f.doc_date)}` : `del ${dmy(f.doc_date)}, il numero arriva con l'invio`}</span></p>
+    ${f.error && !libera ? "" : f.error ? `<div class="msg err">${esc(f.error)}</div>` : ""}${f.status === "uncertain" ? `<div class="msg err">La rete si è interrotta durante l'invio e non sappiamo se la fattura è partita. Non rifarla: scrivici e controlliamo.</div>` : ""}${f.status === "rejected" ? `<div class="msg info">Lo SdI l'ha scartata, quindi non è emessa. Correggila e rimandala entro 5 giorni: tiene lo stesso numero.</div>` : ""}
+    <ul class="abb">${f.lines.map((l) => tr(`${esc(l.description)}<span class="sub">${l.qty !== 1 ? `${String(l.qty).replace(".", ",")} × ${eur(l.price)}, ` : ""}${forf && libera ? "senza IVA" : `IVA ${FT_IVA[l.vat] ?? esc(l.vat)}`}</span>`, eur(l.qty * l.price))).join("")}${tr("Imponibile", eur(f.net))}${tr("IVA", eur(f.vat))}${tr("<b>Totale</b>", `<b>${eur(f.gross)}</b>`)}</ul>
+    <p class="hint">${c.piva ? `P. IVA ${esc(c.piva)}` : `C.F. ${esc(c.cf)}`}, ${esc(c.address)}, ${esc(c.cap)} ${esc(c.city)} (${esc(c.province)})<br>${c.sdi_code ? `Codice destinatario ${esc(c.sdi_code)}` : c.pec ? `PEC ${esc(c.pec)}` : "Senza codice né PEC: il cliente la trova nel suo cassetto fiscale, avvisalo tu"}${f.due_date ? `<br>Da pagare entro il ${dmy(f.due_date)}${r.impostazioni.iban ? "" : ". Manca il tuo IBAN: aggiungilo nei dati per le fatture"}` : ""}${madre ? `<br>Storna la fattura ${esc(madre.number)} del ${dmy(madre.doc_date)}` : ""}${f.causale ? `<br>${esc(f.causale)}` : ""}</p>
+    <div class="row">${libera ? `${r.invio ? `<button class="primary" id="ftV">Manda allo SdI</button>` : ""}<button id="ftM">Modifica</button>${!f.number ? `<button id="ftE">Elimina</button>` : ""}` : ""}${f.credit_id && f.doc_type === "TD01" ? `<a href="#/credito/${f.credit_id}">Pagamento e solleciti</a>` : ""}${["sent", "delivered"].includes(f.status) ? `<button id="ftX">Scarica l'XML</button>` : ""}${f.doc_type === "TD01" && ["sent", "delivered"].includes(f.status) ? `<button id="ftC">Nota di credito</button>` : ""}</div></div>
+    ${note.length ? `<div class="card"><h2 style="margin-top:0">Note di credito</h2><ul class="abb">${note.map((n) => tr(`<a href="#/fattura/${n.id}">${n.number ? esc(n.number) : "Bozza"}</a> ${ftChip(n)}`, `− ${eur(n.gross)}`)).join("")}</ul></div>` : ""}`;
+  const fatto = (x, t) => { if (x.error) { toast(x.error, 7000); } else if (t) toast(t); viewFattura(fid); };
+  if ($("#ftM")) $("#ftM").onclick = () => viewFattura(fid, true);
+  if ($("#ftE")) $("#ftE").onclick = async () => { if (!confirm("Eliminare questa bozza?")) return; const x = await ftApi("elimina", { id: fid }); if (x.error) return toast(x.error); location.hash = "#/fatture"; };
+  if ($("#ftV")) $("#ftV").onclick = async (e) => { if (!confirm(`Mandare allo SdI ${f.doc_type === "TD04" ? "la nota di credito" : "la fattura"} di ${eur(f.gross)} a ${c.name}? Diventa un documento fiscale e non si può più modificare.`)) return; e.target.disabled = true; e.target.textContent = "Invio…"; const x = await ftApi("invia", { id: fid, gross: f.gross }); fatto(x, x.number ? `Partita con il numero ${x.number}` : ""); };
+  if ($("#ftC")) $("#ftC").onclick = async () => { const x = await ftApi("nota", { id: fid }); if (x.error) return toast(x.error); location.hash = "#/fattura/" + x.id; };
+  if ($("#ftX")) $("#ftX").onclick = async () => { const x = await ftApi("xml", { id: fid }, true); if (x.error) return toast(x.error); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([x.xml], { type: "application/xml" })); a.download = x.nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+}
+function ftModulo(r, f, indietro) {
+  const nota = f?.doc_type === "TD04", forf = r.impostazioni.regime === "RF19", c = f?.customer ?? {}, campo = (k, t, x = "") => `<span><label for="fc_${k}">${t}</label><input type="text" id="fc_${k}" value="${esc(c[k] ?? "")}" ${x}></span>`;
+  main.innerHTML = `${indietro}<h1>${nota ? "Nota di credito" : f ? "Modifica fattura" : "Nuova fattura"}</h1><form id="ftF"><div class="card"><h2 style="margin-top:0">Cliente</h2>
+      ${!nota && r.clienti.length ? `<label for="ftS">Scegli un cliente</label><select id="ftS" style="width:100%"><option value="">Nuovo cliente</option>${r.clienti.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("")}</select>` : ""}
+      <label for="fc_name">Nome o ragione sociale</label><input type="text" id="fc_name" value="${esc(c.name ?? "")}" required maxlength="80" style="width:100%">
+      <div class="row">${campo("piva", "Partita IVA", 'size="13" inputmode="numeric"')}${campo("cf", "Codice fiscale", 'size="18"')}</div>
+      <label for="fc_address">Indirizzo</label><input type="text" id="fc_address" value="${esc(c.address ?? "")}" required maxlength="60" style="width:100%">
+      <div class="row">${campo("cap", "CAP", 'size="6" maxlength="5" inputmode="numeric" required')}${campo("city", "Comune", 'size="14" required')}${campo("province", "Prov.", 'size="3" maxlength="2" required')}</div>
+      <div class="row">${campo("sdi_code", "Codice destinatario", 'size="9" maxlength="7"')}${campo("pec", "oppure PEC", 'size="20"')}</div></div>
+    <div class="card"><h2 style="margin-top:0">Che cosa fatturi</h2><p class="hint">Prezzi senza IVA.</p><div id="ftR"></div><button type="button" id="ftP">Aggiungi una riga</button><p id="ftT" style="margin:14px 0 0"></p></div>
+    <div class="card"><div class="row"><span><label for="ftD">Data</label><input type="date" id="ftD" ${FT_DATA} value="${f?.doc_date ?? r.oggi}" max="${r.oggi}" ${f?.number ? "disabled" : ""} required></span>${nota ? "" : `<span><label for="ftQ">Da pagare entro</label><input type="date" id="ftQ" ${FT_DATA} value="${f?.due_date ?? new Date(Date.parse(r.oggi) + r.impostazioni.giorni * 864e5).toISOString().slice(0, 10)}" required></span>`}</div>
+      <label for="ftK">Nota in fattura (facoltativa)</label><input type="text" id="ftK" value="${esc(f?.causale ?? "")}" maxlength="200" style="width:100%"></div>
+    <div id="ftO"></div><div class="row"><button class="primary">Salva e controlla</button></div></form>`;
+  const num = (v) => { v = String(v).trim(); return Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v); }, tond = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const leggi = () => [...main.querySelectorAll(".ftl")].map((d) => ({ description: d.querySelector(".fd").value, qty: num(d.querySelector(".fq").value), price: num(d.querySelector(".fp").value), vat: d.querySelector(".fv").value }));
+  const totale = () => { const g = {}; for (const l of leggi()) { const k = forf ? "N" : l.vat; g[k] = tond((g[k] ?? 0) + (tond(l.qty * l.price) || 0)); } let n = 0, v = 0; for (const k in g) { n += g[k]; v += tond(g[k] * (Number(k) || 0) / 100); } $("#ftT").innerHTML = `Imponibile ${eur(n)}, IVA ${eur(v)}<br><b>Totale ${eur(n + v)}</b>`; };
+  const riga = (l) => { const d = document.createElement("div"); d.className = "ftl"; d.style.cssText = "border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px"; d.innerHTML = `<label>Descrizione<textarea class="fd" rows="2" maxlength="1000" required>${esc(l.description ?? "")}</textarea></label><div class="row"><label>Quantità<br><input type="text" class="fq" inputmode="decimal" size="4" value="${String(l.qty ?? 1).replace(".", ",")}" required></label><label>Prezzo (€)<br><input type="text" class="fp" inputmode="decimal" size="9" value="${l.price == null ? "" : String(l.price).replace(".", ",")}" required></label><label ${forf ? "hidden" : ""}>IVA<br><select class="fv">${Object.entries(FT_IVA).map(([k, t]) => `<option value="${k}"${(l.vat ?? "22") === k ? " selected" : ""}>${t}</option>`).join("")}</select></label><button type="button" class="fx">Togli</button></div>`; d.querySelector(".fx").onclick = () => { if (main.querySelectorAll(".ftl").length > 1) d.remove(); totale(); }; d.oninput = totale; d.querySelectorAll("input,select,textarea").forEach((x) => { x.style.fontSize = "16px"; }); $("#ftR").appendChild(d); };
+  (f?.lines ?? [{}]).forEach(riga); totale(); $("#ftP").onclick = () => { riga({}); totale(); };
+  if ($("#ftS")) $("#ftS").onchange = (e) => { const x = r.clienti[e.target.value] ?? {}; for (const k of ["name", "piva", "cf", "address", "cap", "city", "province", "sdi_code", "pec"]) $("#fc_" + k).value = x[k] ?? ""; };
+  $("#ftF").onsubmit = async (e) => { e.preventDefault(); const b = e.submitter; b.disabled = true; const customer = Object.fromEntries(["name", "piva", "cf", "address", "cap", "city", "province", "sdi_code", "pec"].map((k) => [k, $("#fc_" + k).value]));
+    const x = await ftApi("salva", { ...(f ? { id: f.id } : {}), customer, lines: leggi(), doc_date: $("#ftD").value, due_date: $("#ftQ")?.value, causale: $("#ftK").value }); b.disabled = false; if (x.error) { $("#ftO").innerHTML = `<div class="msg err">${esc(x.error)}</div>`; return; }
+    if (location.hash === "#/fattura/" + x.fattura.id) viewFattura(x.fattura.id); else location.hash = "#/fattura/" + x.fattura.id; };
+}
+
 // ------------------------------------------------------------------ router
 async function route() {
   const h = location.hash || "#/mese";
@@ -2690,7 +2766,7 @@ async function route() {
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
   document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
-  abbFlag(); credFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
+  abbFlag(); credFlag(); fatFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   $("#navQui").hidden = !quiOk();
@@ -2700,6 +2776,9 @@ async function route() {
   const crd = /^#\/credito\/([0-9a-f-]{36})$/.exec(h);
   if (tenant?.kind === "company" && crd) return viewCredito(crd[1]);
   if (tenant?.kind === "company" && h.startsWith("#/crediti")) return viewCrediti();
+  const ftm = /^#\/fattura\/([0-9a-f-]{36}|nuova)$/.exec(h);
+  if (tenant?.kind === "company" && ftm) return viewFattura(ftm[1] === "nuova" ? null : ftm[1]);
+  if (tenant?.kind === "company" && h.startsWith("#/fatture")) return viewFatture();
   if (h.startsWith("#/documenti")) return viewDocs();
   const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
   if (cst) return viewContesta(cst[1]);
@@ -2761,7 +2840,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612261510-contratto";
+const BUILD = "202612261525-fatture";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
