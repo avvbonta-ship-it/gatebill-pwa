@@ -122,7 +122,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612262200-dropbox" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612262300-cartelle" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -2644,7 +2644,7 @@ async function crLeggi(f) {
 async function viewCrediti() {
   main.innerHTML = `<h1>Chi ti deve soldi</h1><p class="lead">Le fatture che hai emesso e non risultano ancora pagate. Quando arriva il bonifico, la fattura si chiude da sola.</p><div id="crT"></div><div id="crAff"></div><div id="crK"></div><div class="card" id="crL"><p class="hint">Carico…</p></div>
     <div class="card"><h2 style="margin-top:0">Aggiungi fatture emesse</h2><p class="hint">Carica l'XML della fattura elettronica, un PDF o una foto. Con PDF e foto leggiamo noi i dati e tu li controlli.</p>
-      <div class="row"><input type="file" id="crF" multiple aria-label="File delle fatture emesse"></div><div id="crE" role="status"></div>
+      <div class="row"><input type="file" id="crF" accept="application/pdf,image/*,text/xml,application/xml,application/octet-stream,.p7m" multiple aria-label="File delle fatture emesse"></div><div id="crE" role="status"></div>
       <details id="crD" style="margin-top:10px"><summary>Scrivine una a mano</summary><form id="crM"><div id="crV"></div><label for="crNome">Cliente</label><input type="text" id="crNome" required maxlength="200" style="width:100%">
         <div class="row"><span><label for="crNum">Numero</label><input type="text" id="crNum" required maxlength="40" size="10"></span><span><label for="crImp">Importo da incassare (€)</label><input type="number" id="crImp" min="0.01" step="0.01" required></span></div>
         <div class="row"><span><label for="crDat">Data fattura</label><input type="date" id="crDat" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span><span><label for="crSca">Scadenza</label><input type="date" id="crSca" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" required></span></div>
@@ -2986,7 +2986,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612262200-dropbox";
+const BUILD = "202612262300-cartelle";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
