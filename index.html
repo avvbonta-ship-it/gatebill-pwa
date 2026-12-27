@@ -116,13 +116,14 @@ td.date{white-space:nowrap;color:var(--muted)}
     <a href="#/importa" data-co>Importa</a>
     <a href="#/metriche" data-co>Metriche</a>
     <a href="#/impostazioni">Impostazioni</a>
+    <a href="#/iscritti" id="navIscr" hidden>Iscritti</a>
     <a href="#/operazioni" id="navOps" hidden>Esercenti</a>
     <a href="#/posta" id="navPosta" hidden>Posta</a>
   </nav>
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612262254-demoauto" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612271144-iscritti" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -546,6 +547,39 @@ function viewMerchantSignup(msg) {
       <p>Poi: se hai un Nexi SmartPOS, installa <b>Gatebill Cassa</b> dal marketplace del terminale e accedi con la stessa partita IVA. Negli altri casi ti contattiamo noi.</p>
       <p class="hint">Codice della registrazione: <code>${esc(String(r.merchant_id).slice(0, 8))}</code></p></div>`;
   };
+}
+
+// ------------------------------------------------------------------ operazioni Gatebill: gli iscritti
+// Chi si è registrato, come contattarlo e che cosa ha fatto. Il controllo su chi guarda è nel database (ops_iscritti).
+const ISCR_COSA = { "tenant.signup": "Iscrizione", "bank.connected": "Ha collegato la banca", "tenant.document_read": "Ha fatto leggere un documento", "credit.imported": "Ha caricato una fattura non incassata", "credit.dossier": "Ha aperto il fascicolo di un credito", "credit.mandate_requested": "Ha chiesto a Gatebill di recuperare un credito", "credit.mandate_withdrawn": "Ha ritirato la richiesta di recupero", "tap_claim.tapped": "Ha toccato un adesivo", "pos_session.claimed": "Ha chiesto la fattura alla cassa", "match.confirmed": "Ha confermato un abbinamento", "merchant.candidate_confirmed": "Ha confermato un esercente", "exception.closed_waived": "Ha chiuso una spesa senza documento" };
+const ISCR_RUOLO = { admin: "", employee: "dipendente", ops: "operatore", partner: "partner" };
+function iscrittoCard(t) {
+  const n = (v, uno, tanti) => v ? `${v} ${v === 1 ? uno : tanti}` : "";
+  const fatto = [n(t.banche, "banca collegata", "banche collegate"), n(t.movimenti, "movimento", "movimenti"), n(t.documenti, "documento", "documenti"), n(t.richieste, "fattura chiesta", "fatture chieste"), n(t.crediti, "credito da incassare", "crediti da incassare")].filter(Boolean);
+  if (!t.banche && t.banche_non_finite) fatto.push("Ha provato a collegare la banca, senza finire");
+  const gente = t.persone.map((p) => {
+    const dett = [ISCR_RUOLO[p.ruolo] ?? p.ruolo, p.visto_il ? `ultimo accesso ${quando(p.visto_il)}` : "mai entrato"].filter(Boolean).join(" · ");
+    return `<div style="margin:8px 0;overflow-wrap:anywhere">${p.nome && p.nome !== t.nome ? `<b>${esc(p.nome)}</b><br>` : ""}<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>${p.telefono ? ` · <a href="tel:+${esc(p.telefono)}">+${esc(p.telefono)}</a>` : ""}<span class="sub">${esc(dett)}</span></div>`;
+  }).join("") || `<p class="sub">Nessuna persona collegata.</p>`;
+  const dove = [t.tipo === "person" ? "Privato" : "Azienda", t.citta && (t.provincia && !t.citta.includes("(") ? `${t.citta} (${t.provincia})` : t.citta), t.piva && `P.IVA ${t.piva}`].filter(Boolean).join(" · ");
+  const azioni = t.azioni.map((a) => `<li>${esc(quando(a.il))} · ${esc(ISCR_COSA[a.cosa] ?? a.cosa)}</li>`).join("");
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1 1 200px;min-width:0"><b style="font-size:16px">${esc(t.nome)}</b><span class="sub">${esc(dove)}</span></div><span class="sub">${t.chiuso_il ? "Account chiuso" : `Iscrizione del ${dmy(t.iscritto_il)}`}</span></div>
+    ${gente}${t.pec ? `<span class="sub" style="overflow-wrap:anywhere">PEC <a href="mailto:${esc(t.pec)}">${esc(t.pec)}</a></span>` : ""}
+    <p style="margin:10px 0 0">${fatto.length ? esc(fatto.join(" · ")) : `<span class="hint">Non ha ancora caricato niente.</span>`}</p>
+    ${t.azioni.some((a) => a.cosa !== "tenant.signup") ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Che cosa ha fatto</summary><ul class="hint" style="margin:6px 0 0;padding-left:18px">${azioni}</ul></details>` : ""}</div>`;
+}
+async function viewIscritti() {
+  main.innerHTML = `<h1>Iscritti</h1><div id="iscrBox"><div class="empty">Caricamento…</div></div>`;
+  const { data, error } = await sb.rpc("ops_iscritti");
+  const box = $("#iscrBox"); if (!box) return;
+  if (error) { box.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const veri = data.iscritti.filter((t) => t.gruppo === "vero"), altri = data.iscritti.filter((t) => t.gruppo !== "vero");
+  const settimana = veri.filter((t) => Date.now() - new Date(t.iscritto_il) < 7 * 864e5).length;
+  const attivi = veri.filter((t) => t.banche || t.movimenti || t.documenti || t.richieste || t.crediti).length;
+  box.innerHTML = `<div class="tiles"><div class="tile"><b>${veri.length}</b><small>iscritti</small></div><div class="tile"><b>${settimana}</b><small>negli ultimi 7 giorni</small></div><div class="tile"><b>${attivi}</b><small>hanno caricato qualcosa</small></div></div>
+    ${veri.map(iscrittoCard).join("") || `<div class="empty">Ancora nessun iscritto.</div>`}
+    ${data.senza_azienda.length ? `<h2>Accessi senza azienda</h2>${data.senza_azienda.map((u) => `<div class="card">${u.nome ? `<b>${esc(u.nome)}</b><br>` : ""}<a href="mailto:${esc(u.email)}">${esc(u.email)}</a><span class="sub">Iscrizione del ${dmy(u.iscritto_il)}</span></div>`).join("")}` : ""}
+    ${altri.length ? `<details style="margin-top:18px"><summary style="cursor:pointer;padding:8px 0">I tuoi profili, le prove e le dimostrazioni (${altri.length})</summary>${altri.map(iscrittoCard).join("")}</details>` : ""}`;
 }
 
 // ------------------------------------------------------------------ operazioni Gatebill: esercenti da attivare
@@ -2999,11 +3033,12 @@ async function route() {
   const dis = /^#\/disdici\/(.+)$/.exec(h);
   if (tenant && dis) return viewDisdici(decodeURIComponent(dis[1]));
   if (tenant && h.startsWith("#/disdette")) return viewDisdette();
-  if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
-  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni|banca)/.test(h)) return viewSpese();
-  if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navOps").hidden = !isOps; $("#navPosta").hidden = !isOps; }).catch(() => {}); }
+  if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navIscr").hidden = !isOps; $("#navOps").hidden = !isOps; $("#navPosta").hidden = !isOps; }).catch(() => {}); }
+  if (h.startsWith("#/iscritti")) return viewIscritti();
   if (h.startsWith("#/operazioni")) return viewOps();
   if (h.startsWith("#/posta")) return viewPosta();
+  if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
+  if (tenant?.kind === "person" && !/^#\/(doc|pag|impostazioni|banca)/.test(h)) return viewSpese();
   if (role === "partner") return viewMetrics();
   const doc = /^#\/doc\/([0-9a-f-]{36})$/.exec(h);
   if (doc) return viewDoc(doc[1]);
@@ -3050,7 +3085,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612262254-demoauto";
+const BUILD = "202612271144-iscritti";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
