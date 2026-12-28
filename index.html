@@ -139,6 +139,8 @@ body.dentro{padding-left:208px}main{padding-bottom:64px}body[data-v=mese] main,b
 @media (min-width:900px){body[data-v=mese] #testa,body[data-v=posta] #testa,body[data-v=operazioni] #testa,body[data-v=metriche] #testa{max-width:1100px}body[data-v=mese] #seg{max-width:1060px}}
 input[type=file]::file-selector-button{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 14px;margin-right:10px}
 @media print{#gn,#testa,#segw{display:none!important}body.dentro{padding-left:0}}
+/* nell'app iPhone il pulsante rotondo «Inquadra un QR» lo disegna l'app, in basso a destra: quell'angolo resta libero */
+@media (max-width:899px){body.ios #gn{padding-right:92px}body.ios #foglio>div{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:7}
 </style>
 <meta name="theme-color" content="#f7f5ef" media="(prefers-color-scheme: light)">
@@ -184,7 +186,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612282245-nuova-grafica" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612282250-qr" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -3140,6 +3142,7 @@ testa.innerHTML = `<img src="icon.svg" alt="Gatebill"><b id="chi"></b><button id
 $("header").append(testa);
 const segw = document.createElement("div"); segw.id = "segw"; segw.innerHTML = `<div id="seg"></div>`; main.before(segw);
 const gn = document.createElement("nav"); gn.id = "gn"; gn.hidden = true; gn.setAttribute("aria-label", "Sezioni"); document.body.append(gn);
+document.body.classList.toggle("ios", IOS_APP);
 const foglio = document.createElement("dialog"); foglio.id = "foglio"; document.body.append(foglio);
 foglio.addEventListener("click", (e) => { if (e.target === foglio || e.target.closest("[data-chiudi],a[href]")) foglio.close(); });
 function apriFoglio(titolo, html) { foglio.innerHTML = `<div><header><h2>${titolo}</h2><button data-chiudi>Chiudi</button></header><div class="corpo">${html}</div></div>`; if (!foglio.open) foglio.showModal(); }
@@ -3297,7 +3300,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612282245-nuova-grafica";
+const BUILD = "202612282250-qr";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
