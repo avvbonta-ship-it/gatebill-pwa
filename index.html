@@ -80,8 +80,69 @@ td.date{white-space:nowrap;color:var(--muted)}
 .hint{color:var(--muted);font-size:13px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 14px;border-radius:8px;font-size:14px;z-index:20;max-width:92vw}
 @media (max-width:640px){.bar .brand span{display:none}}
+/* Nuova grafica: si aggiunge dopo gli stili dell'app. */
+@font-face{font-family:"Source Serif";src:url("source-serif.woff2") format("woff2");font-weight:200 900;font-display:swap}
+:root{--bg:#f7f5ef;--card:#fffefb;--ink:#1f1e1b;--muted:#625e55;--line:#e5e1d6;--accent:#2b56b5;--good:#2c6a55;--good-bg:#e4eee6;--warn:#9a4a1c;--warn-bg:#f6e9dc;--bad:#a5302f;--bad-bg:#f7e3df;--rete:#2b56b5;--rete-bg:#e6ebf6;--neutral:#eeeae0;--on-ink:#fffefb;--serif:"Source Serif",ui-serif,Georgia,serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1f1e1c;--card:#292825;--ink:#f0ede4;--muted:#aca79b;--line:#3b3935;--accent:#9db7f2;--good:#8cc9ab;--good-bg:#26352d;--warn:#e6a577;--warn-bg:#3b2d22;--bad:#ef9a93;--bad-bg:#402826;--rete:#9db7f2;--rete-bg:#29303f;--neutral:#34322e;--on-ink:#1f1e1c}}
+html,body{font-size:16px;line-height:1.5}
+/* il menu di prima resta nella pagina, nascosto: le sue voci dicono quali funzioni sono accese */
+#nav,.bar{display:none!important}
+header{position:static;background:none;border:0}#testa select{max-width:10em;min-height:44px}#testa [hidden],#segw[hidden],#gn[hidden]{display:none}
+#testa{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto;padding:14px 20px 4px}
+#testa img{width:34px;height:34px;border-radius:9px}#testa b{flex:1;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#testa button{width:44px;height:44px;border-radius:22px;border:0;background:var(--neutral);font-size:14px;font-weight:600;padding:0}
+main{max-width:760px;padding:14px 20px calc(110px + env(safe-area-inset-bottom))}
+h1{font:500 31px/1.17 var(--serif);letter-spacing:-.015em;margin:6px 0 14px}
+h2{font-size:15px;font-weight:500;color:var(--muted);margin:26px 0 10px}
+.card h2{color:var(--ink);font-size:17px}
+.card,.tile,.scroller,.empty{border-radius:18px}.card{padding:18px}
+.tile b{font-weight:500;font-size:24px}
+button,a.btn{border-radius:14px;min-height:44px;font-weight:500}a.btn{display:inline-flex;align-items:center;justify-content:center}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=month],input[type=date],select,textarea{border-radius:12px;min-height:44px;font-size:16px}
+button.sub,.sub button{min-height:0}
+main a.btn[href="#/qui"]{display:none!important}
+.ex{border-left:1px solid var(--line)}.ex h3{font-size:17px;font-weight:500}
+.ex button.primary{width:100%;min-height:50px}.ex .altre>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ex .altre summary{min-height:44px;display:flex;align-items:center}
+.toast{bottom:calc(104px + env(safe-area-inset-bottom));border-radius:14px}
+/* menu nuovo */
+#gn{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;padding:8px 8px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+#gn button{flex:1;border:0;background:none;padding:4px 0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--muted)}
+#gn button[aria-current=page],#gn .co{color:var(--accent)}#gn .co span{display:flex;align-items:center;justify-content:center;width:58px;height:34px;border-radius:17px;background:var(--accent);color:var(--on-ink)}
+#seg{display:flex;gap:2px;max-width:720px;margin:10px auto 0;padding:3px;border-radius:15px;background:var(--neutral);overflow-x:auto;scrollbar-width:none}
+#segw{padding:0 20px}
+#seg a{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 9px;border-radius:12px;font-size:14px;font-weight:500;color:var(--muted);text-decoration:none}#seg a.on{background:var(--card);color:var(--ink)}
+/* righe */
+.gl{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.gl>*{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:11px 16px;border:0;border-radius:0;border-top:1px solid var(--line);background:none;color:inherit;text-decoration:none;text-align:left}.gl>*:first-child{border-top:0}
+.gl .a{flex:1;min-width:0}.gl .a b,.gl .z b{display:block;font-weight:500}.gl .a small,.gl .z small{display:block;font-size:14px;font-weight:400;color:var(--muted)}.gl .z{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gl small.s{color:var(--warn)}.gl small.n{color:var(--rete)}.gl small.g{color:var(--good)}
+.gl .ic{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:14px;background:var(--neutral);flex:none}
+.barra{display:flex;gap:4px;margin:4px 0 12px}.barra i{height:6px;border-radius:3px;min-width:6px}.leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}
+/* foglio dal basso */
+#foglio{border:0;padding:0;background:var(--card);color:var(--ink);width:100%;max-width:560px;margin:auto auto 0;border-radius:24px 24px 0 0;max-height:88vh;overflow-y:auto}
+#foglio::backdrop{background:rgba(31,30,27,.4)}#foglio>div{padding:20px 20px calc(24px + env(safe-area-inset-bottom))}
+#foglio header{display:flex;align-items:center;justify-content:space-between;padding:0}#foglio h2{font:500 25px/1.2 var(--serif);color:var(--ink);margin:0}#foglio header button{border:0;background:none;color:var(--accent);padding:0 6px}
+#foglio .gl{border:0;border-radius:0}#foglio .gl>*{padding:9px 0;min-height:52px}#foglio label{margin-top:14px}#foglio select{width:100%;max-width:none!important}
+/* il mese: sul telefono la tabella diventa un elenco, con le stesse celle */
+body[data-v=mese] #tiles,body[data-v=mese] #crHome{display:none}
+@media (max-width:899px){
+#table .scroller{overflow:hidden}#table table,#table tbody{display:block;min-width:0}#table thead{display:none}
+#table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-top:1px solid var(--line)}#table tr:first-child{border-top:0}
+#table td{border:0;padding:0}#table td:nth-child(1){grid-area:2/2;text-align:right;font-size:14px}#table td:nth-child(2){display:none}#table td:nth-child(3){grid-area:1/1;font-weight:500}#table td:nth-child(3) .sub{display:none}
+#table td:nth-child(4){grid-area:1/2;font-weight:500}#table td:nth-child(5){grid-area:3/1;font-size:14px}#table td:nth-child(5) .sub{display:none}#table td:nth-child(5) a.sub{display:inline;font-size:14px}#table td:nth-child(6){grid-area:2/1}#table td:nth-child(7){grid-area:3/2;text-align:right;font-size:14px}
+#table .chip{background:none;padding:0;font-size:14px;font-weight:400;white-space:normal}}
+@media (min-width:900px){
+body.dentro{padding-left:208px}main{padding-bottom:64px}body[data-v=mese] main,body[data-v=posta] main,body[data-v=operazioni] main,body[data-v=metriche] main{max-width:1100px}
+#gn{top:0;right:auto;width:208px;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:22px 12px;gap:4px}#gn button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 12px;min-height:48px;font-size:15px}#gn .co span{width:36px;height:30px;margin:0 -6px}
+#foglio{margin:auto;border-radius:24px}.toast{bottom:24px}}
+@media (prefers-reduced-motion:no-preference){#foglio[open]{animation:su .2s ease-out}@keyframes su{from{transform:translateY(24px);opacity:.4}}}
+@media (min-width:900px){body[data-v=mese] #testa,body[data-v=posta] #testa,body[data-v=operazioni] #testa,body[data-v=metriche] #testa{max-width:1100px}body[data-v=mese] #seg{max-width:1060px}}
+input[type=file]::file-selector-button{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 14px;margin-right:10px}
+@media print{#gn,#testa,#segw{display:none!important}body.dentro{padding-left:0}}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:7}
 </style>
-<meta name="theme-color" content="#17202a">
+<meta name="theme-color" content="#f7f5ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1e1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -123,7 +184,7 @@ td.date{white-space:nowrap;color:var(--muted)}
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612271144-iscritti" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612282245-nuova-grafica" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -172,7 +233,7 @@ function setLang(want) {
   return true;
 }
 const SE = () => tenant?.country === "SE";
-const STATUS = { imported: "Importato", merchant_identified: "Esercente trovato", document_found: "Documento proposto", matched_auto: "Abbinato", matched_confirmed: "Abbinato, confermato", exception: "In lavorazione", closed: "Chiuso" };
+const STATUS = { imported: "Importato", merchant_identified: "Esercente trovato", document_found: "Documento proposto", matched_auto: "Documento arrivato", matched_confirmed: "Documento arrivato", exception: "In lavorazione", closed: "Chiuso" };
 const KIND = { payroll: "Stipendio", payout: "Pagamento a cliente", owner: "Socio", tax: "Tasse", internal: "Giroconto", other: "Non è una spesa" };
 const ROLE = { admin: "amministratore", ops: "amministrazione", employee: "dipendente", partner: "partner" };
 // «Da guardare»: GateBill mostra solo quello che non può risolvere da solo. Una spesa senza
@@ -271,7 +332,7 @@ async function boot() {
         if (error) guestError = error.message; else if (d.tenant_id) store.set("gb.tenant", d.tenant_id);
       } else guestError = d.error || "Questo link non è valido";
     } catch { guestError = "Collegamento non riuscito: riprova"; }
-    history.replaceState(null, "", location.pathname + location.search + "#/mese");
+    history.replaceState(null, "", location.pathname + location.search + "#/home");
   }
   const { data } = await sb.auth.getSession();
   session = data.session;
@@ -293,7 +354,7 @@ function sdiBanner() {
   const fatto = tenant.settings?.sdi_registered_at;
   return fatto
     ? `<div class="msg info">Codice destinatario registrato il ${dmy(fatto)}: Gatebill aspetta la prima fattura d'acquisto da SdI. <a href="#/collega-sdi">Dettagli</a></div>`
-    : `<div class="msg" style="background:#fff8e6;border:1px solid #f0d58c"><b>Manca un passo di due minuti</b> perché le fatture d'acquisto arrivino da sole in Gatebill. <a href="#/collega-sdi">Fallo ora</a></div>`;
+    : `<div class="msg" style="background:var(--warn-bg)"><b>Manca un passo di due minuti</b> perché le fatture d'acquisto arrivino da sole in Gatebill. <a href="#/collega-sdi">Fallo ora</a></div>`;
 }
 async function viewSdiSetup() {
   const { data: t } = await sb.from("tenants").select("sdi_code, settings").eq("id", tenant.id).maybeSingle();
@@ -370,7 +431,7 @@ function viewLogin(msg, next) {
   const go = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#pw").value });
     if (error) return viewLogin("Email o password non corrette", next);
-    location.hash = next || "#/mese"; route();
+    location.hash = next || "#/home"; route();
   };
   $("#go").onclick = go;
   $("#pw").onkeydown = (e) => { if (e.key === "Enter") go(); };
@@ -463,7 +524,7 @@ function viewSignup(msg) {
     track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin(person || trial ? "Account creato: entra con email e password" : "Azienda creata: entra con email e password");
-    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = person || trial ? "#/mese" : /^recupero/.test(ATTRIB?.utm_campaign ?? "") ? "#/crediti" : "#/collega-sdi"; route();
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = person || trial ? "#/home" : /^recupero/.test(ATTRIB?.utm_campaign ?? "") ? "#/crediti" : "#/collega-sdi"; route();
   };
 }
 
@@ -508,7 +569,7 @@ function viewSignupSE(msg) {
     track("done", "registrati/" + signupKind);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return viewLogin("Företaget är skapat: logga in med e-post och lösenord");
-    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/mese"; route();
+    tenants = []; store.set("gb.tenant", r.tenant_id); location.hash = "#/home"; route();
   };
 }
 
@@ -674,7 +735,7 @@ async function viewMonth() {
     const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).order("booking_date", { ascending: false }).limit(1).maybeSingle();
     if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewMonth(); }
   }
-  if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Nessun movimento in questo mese. Carica un estratto da «Importa».</div>`; return; }
+  if (rows.length === 0) { $("#table").innerHTML = `<div class="empty">Nessun movimento in questo mese. Per caricare un estratto conto tocca il cerchio in alto a destra.</div>`; return; }
   $("#table").innerHTML = `<div class="scroller"><table><thead><tr><th>Data</th><th>Movimento</th><th>Esercente</th><th class="num">Importo</th><th>Documento</th><th>Stato</th><th>Cartella</th></tr></thead><tbody>${rows.map((t) => {
     const mt = (t.matches ?? [])[0]; const d = mt?.document;
     const doc = d ? `<a href="#/doc/${d.id}" title="Apri il documento">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a> <span class="sub">${esc(d.supplier_name ?? "")} · ${dmy(d.doc_date)}${mt.status === "proposed" ? " · da confermare" : ""}</span>`
@@ -747,7 +808,7 @@ function sieExport(rows, ym, folders = []) {
 function viewNewCompany() {
   if (LANG === "it" && location.hash.includes("privato")) return viewNewPerson();
   main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Nuova azienda</h1>${LANG === "it" ? `<p class="hint">Vuoi usare Gatebill anche per le spese personali? <a href="#/nuova-azienda/privato">Aggiungi un profilo privato, per te o per un familiare</a>.</p>` : ""}
-    <p class="lead">La aggiungi al tuo account (${esc(session.user.email)}): ne sarai l'amministratore e la scegli dal menu in alto.</p>
+    <p class="lead">La aggiungi al tuo account (${esc(session.user.email)}): ne sarai l'amministratore e la scegli dal cerchio in alto a destra.</p>
     <label>Nome dell'azienda</label><input type="text" id="n_name" style="width:100%" placeholder="es. Bianchi Trasporti S.r.l.">
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400"><input type="checkbox" id="n_test" checked style="margin-top:3px"> <span><b>Azienda di prova</b><br><span class="hint">${LANG === "sv" ? "Utan organisationsnummer: bara för att prova appen." : "Senza partita IVA e senza codice SdI. Nessuna fattura viene trasmessa all'Agenzia delle Entrate."}</span></span></label>
     <div id="n_real" hidden>${LANG === "sv" ? `
@@ -774,10 +835,10 @@ function viewNewCompany() {
   };
 }
 
-// Il profilo privato sullo stesso account: lo stesso utente passa dall'azienda a sé stesso dal menu in alto.
+// Il profilo privato sullo stesso account: lo stesso utente passa dall'azienda a sé stesso dal cerchio in alto a destra.
 function viewNewPerson() {
   main.innerHTML = `<div class="card login" style="max-width:560px"><h1>Profilo privato</h1>
-    <p class="lead">Per te o per un familiare: lo aggiungi al tuo account (${esc(session.user.email)}) e lo scegli dal menu in alto, come un'azienda. Le fatture delle spese personali arrivano intestate al codice fiscale della persona. Gratis.</p>
+    <p class="lead">Per te o per un familiare: lo aggiungi al tuo account (${esc(session.user.email)}) e lo scegli dal cerchio in alto a destra, come un'azienda. Le fatture delle spese personali arrivano intestate al codice fiscale della persona. Gratis.</p>
     <div class="row"><div><label>Nome</label><input type="text" id="p_first" autocomplete="given-name"></div><div><label>Cognome</label><input type="text" id="p_last" autocomplete="family-name"></div></div>
     <label>Codice fiscale</label><input type="text" id="p_cf" maxlength="16" style="text-transform:uppercase;width:100%">
     <label>Indirizzo di residenza</label><input type="text" id="p_addr" style="width:100%" autocomplete="street-address">
@@ -840,7 +901,7 @@ function folderTotals(txs) {
 }
 async function viewFolders() {
   main.innerHTML = `<h1>Progetti e trasferte</h1>
-    <p class="lead">Ogni spesa nella cartella giusta, da sola: per una trasferta basta dire chi viaggia e in che giorni, e tutti i pagamenti della sua carta in quei giorni ci entrano. Per un progetto puoi fare lo stesso, oppure spostare le spese a mano dal Mese.</p>
+    <p class="lead">Ogni spesa nella cartella giusta, da sola: per una trasferta basta dire chi viaggia e in che giorni, e tutti i pagamenti della sua carta in quei giorni ci entrano. Per un progetto puoi fare lo stesso, oppure spostare le spese a mano da Spese.</p>
     <div class="row" style="margin-bottom:12px"><button class="primary" id="newT">Nuova trasferta</button><button id="newP">Nuovo progetto</button></div>
     <div id="form"></div><div id="list"><div class="empty">Caricamento…</div></div>`;
   const [folders, { data: txs, error }, { data: holders }] = await Promise.all([
@@ -878,7 +939,7 @@ function folderForm(kind, people, f = null) {
       <div><label>Dal</label><input type="date" id="f_from" value="${f?.date_from ?? ""}"></div>
       <div><label>Al</label><input type="date" id="f_to" value="${f?.date_to ?? ""}"></div>
     </div>
-    <p class="hint">Con persona e date, i pagamenti della sua carta in quei giorni entrano da soli, anche quelli che arriveranno.${kind === "project" ? " Senza, sposti le spese a mano dal Mese." : ""}</p>
+    <p class="hint">Con persona e date, i pagamenti della sua carta in quei giorni entrano da soli, anche quelli che arriveranno.${kind === "project" ? " Senza, sposti le spese a mano da Spese." : ""}</p>
     <div class="row"><button class="primary" id="f_save">${f ? "Salva" : "Crea"}</button><button id="f_cancel">Annulla</button></div></div>`;
   $("#f_cancel").onclick = () => { box.innerHTML = ""; };
   $("#f_save").onclick = async () => {
@@ -920,7 +981,7 @@ async function viewFolder(id) {
       const d = (t.matches ?? [])[0]?.document;
       const doc = d ? `<a href="#/doc/${d.id}">${d.kind === "receipt" ? "Scontrino" : d.kind === "self_invoice" ? "Autofattura " + esc(d.number ?? "") : "Fattura " + esc(d.number ?? "")}</a>` : t.in_network ? `<span class="chip rete">In rete</span>` : `<a href="#/pag/${t.id}" class="sub">manca il documento</a> <a href="#/bozza/${t.id}" class="sub">· bozza</a>`;
       return `<tr><td class="date">${dmy(t.booking_date)}</td><td>${esc(t.raw_description)}</td><td>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? "")}</td><td>${esc(t.card_holder ?? "")}</td><td class="num">${eur(t.amount, t.currency)}</td><td>${doc}</td><td class="fcell" data-t="${t.id}" data-f="${id}"><button class="sub fmove" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline">Sposta</button></td></tr>`;
-    }).join("")}</tbody></table></div>` : `<div class="empty">Nessuna spesa in questa cartella. ${f.person && f.date_from ? "Entreranno da sole quando arrivano i pagamenti della carta di " + esc(f.person) + " in quei giorni." : "Spostale dal Mese con «Assegna»."}</div>`}
+    }).join("")}</tbody></table></div>` : `<div class="empty">Nessuna spesa in questa cartella. ${f.person && f.date_from ? "Entreranno da sole quando arrivano i pagamenti della carta di " + esc(f.person) + " in quei giorni." : "Spostale da Spese con «Assegna»."}</div>`}
     ${Object.keys(byCat).length ? `<h2>Per categoria</h2><div class="card"><table style="min-width:0"><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
   const folders = await loadFolders();
   wireFolderCells(main.querySelector("tbody") ?? document.createElement("div"), folders, () => viewFolder(id));
@@ -929,7 +990,7 @@ async function viewFolder(id) {
   $("#close").onclick = async () => { const { error } = await sb.from("folders").update({ closed: !f.closed }).eq("id", id); if (error) return toast(error.message); toast(f.closed ? "Cartella riaperta" : "Cartella chiusa: non raccoglie più spese nuove"); viewFolder(id); };
   $("#del").onclick = async () => {
     const b = $("#del");
-    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Conferma: elimina la cartella (le spese restano nel Mese)"; return; }
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Conferma: elimina la cartella (le spese restano in Spese)"; return; }
     const { error } = await sb.from("folders").delete().eq("id", id); if (error) return toast(error.message);
     toast("Cartella eliminata"); location.hash = "#/cartelle";
   };
@@ -2988,7 +3049,7 @@ function ftModulo(r, f, indietro) {
 }
 
 // ------------------------------------------------------------------ router
-async function route() {
+async function routeDiSempre() {
   const h = location.hash || "#/mese";
   const m = /^#\/carica\/([0-9a-f]{32})$/.exec(h);
   if (m) return viewUpload(m[1]);
@@ -3060,6 +3121,157 @@ async function route() {
   if (h.startsWith("#/banca")) return viewBankReturn();
   return viewMonth();
 }
+// ================================================================== nuova grafica
+// Cinque voci al posto di quattordici. Le schermate e le funzioni sono quelle dell'app: qui cambiano il menu, la Home,
+// le Pratiche e l'ordine dei pulsanti. Il menu di prima (#nav) resta nascosto: le sue voci dicono che cosa è acceso.
+const ICO = { home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>', spese: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5"/>', compra: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', incassi: '<path d="M12 4v11M7.5 10.5L12 15l4.500-4.500M4 20h16"/>', pratiche: '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  luogo: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>', rete: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>', tocco: '<path d="M8 8a6 6 0 0 1 0 8M12 5.500a10 10 0 0 1 0 13M16 3a14 14 0 0 1 0 18"/>', foto: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>' };
+const ico = (k) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${ICO[k]}</svg>`;
+const acceso = (id) => { const e = document.getElementById(id); return !!e && !e.hidden; };
+const azienda = () => tenant?.kind === "company";
+const casaSpese = () => tenant?.kind === "person" ? "#/spese" : "#/mese";
+const gRiga = (href, nome, stato, tono, a, b) => `<a href="${href}"><span class="a"><b>${esc(nome)}</b><small class="${tono}">${esc(stato)}</small></span><span class="z"><b>${esc(a)}</b><small>${esc(b)}</small></span></a>`;
+const breve = (d) => d ? new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(LOC, { day: "numeric", month: "short", timeZone: "UTC" }) : "";
+const zitta = (p) => p.catch((e) => ({ error: e.message }));
+
+const tenantSel = $("#tenantSel"), tendinaLingua = $("select[data-lingue]"), deposito = $(".bar");
+const testa = document.createElement("div"); testa.id = "testa";
+testa.innerHTML = `<img src="icon.svg" alt="Gatebill"><b id="chi"></b><button id="cerchio" aria-label="Impostazioni e account"></button>`;
+$("header").append(testa);
+const segw = document.createElement("div"); segw.id = "segw"; segw.innerHTML = `<div id="seg"></div>`; main.before(segw);
+const gn = document.createElement("nav"); gn.id = "gn"; gn.hidden = true; gn.setAttribute("aria-label", "Sezioni"); document.body.append(gn);
+const foglio = document.createElement("dialog"); foglio.id = "foglio"; document.body.append(foglio);
+foglio.addEventListener("click", (e) => { if (e.target === foglio || e.target.closest("[data-chiudi],a[href]")) foglio.close(); });
+function apriFoglio(titolo, html) { foglio.innerHTML = `<div><header><h2>${titolo}</h2><button data-chiudi>Chiudi</button></header><div class="corpo">${html}</div></div>`; if (!foglio.open) foglio.showModal(); }
+
+const GRUPPI = [["home", /^#\/(home|eccezioni)/], ["spese", /^#\/(mese|spese|abbonamenti|disdici|cartell|documenti|doc\/|pag\/|attesa|bozza)/], ["compra", /^#\/(qui|tocchi)/], ["incassi", /^#\/(credit|fattur)/], ["pratiche", /^#\/(pratiche|contest|disdette)/]];
+function disegnaMenu() {
+  const dentro = !!session && !!tenant && role !== "partner", h = location.hash || "#/home", g = GRUPPI.find(([, r]) => r.test(h))?.[0];
+  gn.hidden = !dentro; document.body.classList.toggle("dentro", dentro); document.body.dataset.v = /^#\/([a-z-]*)/.exec(h)?.[1] ?? "";
+  $("#chi").textContent = tenant && session ? tenant.name : "Gatebill"; $("#cerchio").textContent = (session?.user.email ?? "G").slice(0, 2).toUpperCase();
+  $("#cerchio").hidden = !session || !$("#logout").onclick;   // chi arriva da un link (scontrino, invito) non ha niente da impostare
+  const fuori = !session; if (tendinaLingua && !foglio.open && (tendinaLingua.parentNode === testa) !== fuori) (fuori ? testa : deposito).append(tendinaLingua);   // la lingua si sceglie anche prima di entrare
+  if (!dentro) { segw.hidden = true; return; }
+  const voci = [["home", "Home"], ["spese", "Spese"], ["compra", "Compra"], ["incassi", "Incassi"], ["pratiche", "Pratiche"]].filter(([k]) => k === "incassi" ? acceso("navCred") || acceso("navFat") : k === "compra" ? quiOk() : true);
+  gn.innerHTML = voci.map(([k, n]) => `<button data-g="${k}" class="${k === "compra" ? "co" : ""}"${g === k ? ' aria-current="page"' : ""}><span>${ico(k)}</span>${n}</button>`).join("");
+  const seg = g === "spese" ? [[casaSpese(), "Tutte"], acceso("navAbb") && ["#/abbonamenti", azienda() ? "Ricorrenti" : "Abbonamenti"], azienda() && ["#/cartelle", "Trasferte"], ["#/documenti", "Documenti"]]
+    : g === "incassi" ? [acceso("navCred") && ["#/crediti", "Da incassare"], acceso("navFat") && ["#/fatture", "Fatture emesse"]]
+    : g === "pratiche" ? [["#/pratiche", "In corso"], acceso("navDis") && ["#/disdette", "Disdette"], acceso("navCont") && ["#/contestazioni", "Contestazioni"]] : [];
+  const l = seg.filter(Boolean); segw.hidden = l.length < 2 || !l.some(([x]) => h.split("?")[0] === x);
+  $("#seg").innerHTML = l.map(([x, n]) => `<a href="${x}"${h.startsWith(x) ? ' class="on" aria-current="page"' : ""}>${n}</a>`).join("");
+}
+gn.onclick = (e) => { const g = e.target.closest("button")?.dataset.g; if (!g) return; if (g === "compra") return foglioCompra();
+  const dove = { home: "#/home", spese: casaSpese(), incassi: acceso("navCred") ? "#/crediti" : "#/fatture", pratiche: "#/pratiche" }[g]; if (location.hash === dove) { scrollTo(0, 0); route(); } else location.hash = dove; };
+let menuInAttesa = false;   // le funzioni si accendono con calma, una risposta alla volta: il menu si ridisegna una volta sola
+new MutationObserver(() => { if (menuInAttesa) return; menuInAttesa = true; queueMicrotask(() => { menuInAttesa = false; disegnaMenu(); }); }).observe($("#nav"), { attributes: true, attributeFilter: ["hidden"], subtree: true });
+
+function foglioCompra() {
+  const v = (k, i, t, s) => `<button data-c="${k}"><span class="ic">${ico(i)}</span><span class="a"><b>${t}</b><small>${s}</small></span></button>`;
+  apriFoglio("Sto comprando", `<div class="gl">${v("qui", "luogo", "Sono in un negozio", "Gli chiediamo la fattura prima che paghi")}${v("online", "rete", "Compro online", "Incolla il link del negozio prima di pagare")}${LANG === "it" ? v("tocchi", "tocco", "Ho toccato l'adesivo Gatebill", "Ritrova i negozi e le loro fatture") : ""}${v("foto", "foto", "Ho uno scontrino", "Fotografalo e chiediamo noi la fattura")}</div>`);
+  $(".corpo", foglio).onclick = (e) => { const k = e.target.closest("[data-c]")?.dataset.c; if (!k) return; if (k === "foto") return foglioScontrino(); foglio.close(); location.hash = { qui: "#/qui", online: "#/qui?online", tocchi: "#/tocchi" }[k]; };
+}
+async function foglioScontrino() {
+  apriFoglio("Di quale spesa è?", `<p class="hint">Carico…</p>`);
+  const { data } = await sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, kind, in_network, merchant:merchants(canonical_name), matches(status, document:documents(id))").eq("tenant_id", tenant.id).lt("amount", 0).order("booking_date", { ascending: false }).limit(80);
+  if (!foglio.open) return;
+  const l = (data ?? []).filter((t) => !t.kind && !t.in_network && !(t.matches ?? []).some((m) => m.document)).slice(0, 25);
+  $(".corpo", foglio).innerHTML = l.length ? `<div class="gl">${l.map((t) => `<button data-t="${t.id}"><span class="a"><b>${esc(t.merchant?.canonical_name ?? t.counterparty_name ?? t.raw_description)}</b><small>${breve(t.booking_date)}</small></span><span class="z"><b>${eur(Math.abs(t.amount), t.currency)}</b></span></button>`).join("")}</div>` : `<p class="hint">Tutte le ultime spese hanno già il loro documento.</p>`;
+  $(".corpo", foglio).onclick = (e) => { const t = e.target.closest("[data-t]")?.dataset.t; if (t) { foglio.close(); fotoScontrino(t, () => route()); } };
+}
+$("#cerchio").onclick = () => {
+  const v = (h, n) => `<a href="${h}"><span class="a">${n}</span></a>`;
+  apriFoglio("Impostazioni", `<div class="gl">${!tenant || role === "partner" ? "" : v("#/impostazioni", azienda() ? "Banca, carte e persone" : "Banca e carte")}${azienda() && role !== "partner" ? (LANG === "it" ? v("#/collega-sdi", "Fatture d'acquisto in automatico") : "") + v("#/importa", "Carica un estratto conto") + v("#/metriche", "I numeri mese per mese") : ""}${v("#/account", "Il tuo account")}</div>
+    <label id="lT">Azienda o profilo</label><label id="lL">Lingua</label>
+    ${isOps ? `<h3 style="margin:20px 0 0;font-size:15px;font-weight:500;color:var(--muted)">Gestione Gatebill, solo per te</h3><div class="gl">${v("#/iscritti", "Iscritti")}${v("#/operazioni", "Esercenti")}${v("#/posta", "Posta")}</div>` : ""}
+    <div class="row" style="margin-top:18px"><button id="esciQ">Esci</button></div>`);
+  // I due menu a tendina sono quelli dell'app, spostati qui: al cambio fanno quello che facevano in alto.
+  $("#lT").append(tenantSel); $("#lL").append(tendinaLingua); $("#lT").hidden = tenantSel.options.length < 2 && !tenants.length;
+  tenantSel.addEventListener("change", () => foglio.close(), { once: true }); $("#esciQ").onclick = () => $("#logout").click();
+};
+foglio.addEventListener("close", () => { deposito.append(tenantSel, tendinaLingua); });   // nel foglio chiuso andrebbero persi
+
+// ------------------------------------------------------------------ Home: che cosa serve da te, che cosa sta facendo Gatebill
+const PERCHE = { merchant_unknown: "Non sappiamo chi è", document_missing: "Manca la fattura", amount_mismatch: "Importo diverso dalla fattura", wrong_piva: "Fattura senza la tua partita IVA" };
+let giroHome = 0;
+async function viewHome() {
+  const mio = ++giroHome, id = tenant.id, vivo = () => mio === giroHome && tenant?.id === id && /^#\/home|^$/.test(location.hash);
+  main.innerHTML = `<div id="ho"><p class="hint">Carico…</p></div>`;
+  const leggi = (ym) => { const { from, to } = monthRange(ym); return sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, status, kind, in_network, merchant:merchants(canonical_name), exc:exceptions(status, requests(status, sent_at)), aut:card_authorizations(req:card_invoice_requests(status, sent_at, recipient)), matches(status, document:documents(id))").eq("tenant_id", id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).order("booking_date", { ascending: false }).limit(1000); };
+  let ym = thisMonth();
+  const [prima, ex, cr, co] = await Promise.all([leggi(ym),
+    azienda() ? sb.from("exceptions").select("id, reason, opened_at, requests(status), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, merchant:merchants(canonical_name, piva, country, invoice_channel), matches(status))").eq("tenant_id", id).in("status", ["open", "requested"]).order("opened_at", { ascending: false }).limit(5000) : { data: [] },
+    azienda() && LANG === "it" ? crApi("elenco", {}, true) : {}, zitta(api("elenco", { tenant_id: id }, { fn: FN_CONT, method: "GET", quiet: true }))]);
+  if (!vivo()) return;
+  let { data: rows, error } = prima;
+  if (!error && !rows.length) {   // mese ancora vuoto: si mostra l'ultimo con delle spese
+    const { data: u } = await sb.from("transactions").select("booking_date").eq("tenant_id", id).lt("amount", 0).order("booking_date", { ascending: false }).limit(1).maybeSingle();
+    if (u) { ym = u.booking_date.slice(0, 7); ({ data: rows, error } = await leggi(ym)); } if (!vivo()) return;
+  }
+  estAggiorna().catch((e) => console.warn("estensione", e));
+  if (error || ex.error) { $("#ho").innerHTML = `<div class="msg err">${esc((error ?? ex.error).message)}</div>`; return; }
+  const guarda = daGuardare((ex.data ?? []).filter((e) => e.transaction)), serveId = new Set(guarda.map((e) => e.transaction.id));
+  const spese = rows.filter((t) => !t.kind), conDoc = (t) => t.in_network || (t.matches ?? []).some((m) => m.document && ["auto", "confirmed"].includes(m.status));
+  const ok = spese.filter(conDoc).length, tue = spese.filter((t) => !conDoc(t) && serveId.has(t.id)).length, nostre = spese.length - ok - tue;
+  const mese = new Date(ym + "-01T00:00:00Z").toLocaleDateString(LOC, { month: "long", timeZone: "UTC" });
+  const nome = (t) => t.merchant?.canonical_name ?? t.counterparty_name ?? t.raw_description ?? "";
+  const fare = [...guarda.map((e) => { const t = e.transaction; return gRiga(`#/eccezioni?solo=${e.id}`, nome(t), (t.matches ?? []).some((m) => m.status === "proposed") ? "Conferma se è la fattura giusta" : PERCHE[e.reason] ?? "Da guardare", "s", eur(Math.abs(t.amount), t.currency), breve(t.booking_date)); }),
+    ...(cr.enabled ? (cr.crediti ?? []).filter((c) => c.status === "open" && c.situazione.stato === "scaduta").map((c) => gRiga(`#/credito/${c.id}`, c.customer_name, c.situazione.giorni === 1 ? "Ti deve soldi da ieri" : `Ti deve soldi da ${c.situazione.giorni} giorni`, "s", eur(c.situazione.scaduto, c.currency), "fattura " + c.number)) : []),
+    ...(co.requests ?? []).filter((d) => ["incomplete", "failed"].includes(d.status)).map((d) => gRiga("#/contestazioni", d.merchant_name, "Contestazione da completare", "s", eur(d.amount, d.currency), breve(d.charge_date)))];
+  const seguiamo = spese.filter((t) => !conDoc(t) && !serveId.has(t.id)).map((t) => gRiga(`#/pag/${t.id}`, nome(t), statoRichiesta(t), "n", eur(Math.abs(t.amount), t.currency), breve(t.booking_date)));
+  const lista = (l, n, id) => `<div class="gl" id="${id}">${l.slice(0, n).join("")}${l.length > n ? `<button data-tutte="${id}"><span class="a" style="color:var(--accent)">Vedi tutte (${l.length})</span></button>` : ""}</div>`;
+  $("#ho").innerHTML = !rows.length ? `<h1>Colleghiamo la tua banca</h1><p class="lead">Ogni pagamento con la carta arriva qui da solo e per ognuno Gatebill chiede la fattura al negozio.</p><a class="btn" href="#/impostazioni" style="background:var(--ink);color:var(--on-ink)">Collega la banca</a><div style="margin-top:18px">${sdiBanner()}</div>${fare.length ? `<h2>Serve a te</h2>${lista(fare, 5, "lF")}` : ""}`
+    : `<h1>${ok === 1 ? `A ${esc(mese)} 1 spesa su ${spese.length} ha il documento` : `A ${esc(mese)} ${ok} spese su ${spese.length} hanno il documento`}</h1>
+    <div class="barra" aria-hidden="true">${[[ok, "good"], [nostre, "accent"], [tue, "warn"]].filter(([n]) => n).map(([n, c]) => `<i style="flex:${n};background:var(--${c})"></i>`).join("")}</div>
+    <div class="leg"><span style="color:var(--good)">${ok} a posto</span>${nostre ? `<span style="color:var(--accent)">${nostre === 1 ? "1 la seguiamo noi" : `${nostre} le seguiamo noi`}</span>` : ""}${tue ? `<span style="color:var(--warn)">${tue === 1 ? "1 serve a te" : `${tue} servono a te`}</span>` : ""}</div>
+    <div style="margin-top:18px">${sdiBanner()}</div>
+    <h2>Serve a te</h2>${fare.length ? lista(fare, 5, "lF") : `<p style="margin:0">Niente. Se manca qualcosa te lo scriviamo qui.</p>`}
+    ${seguiamo.length ? `<h2>Ci pensa Gatebill</h2>${lista(seguiamo, 5, "lS")}` : ""}`;
+  $("#ho").onclick = (e) => { const k = e.target.closest("[data-tutte]")?.dataset.tutte; if (k) document.getElementById(k).innerHTML = (k === "lF" ? fare : seguiamo).join(""); };
+}
+
+// ------------------------------------------------------------------ Pratiche: disdette e contestazioni in un elenco solo
+async function viewPratiche() {
+  const id = tenant.id; main.innerHTML = `<h1>Pratiche</h1><p class="lead">Quello che Gatebill porta avanti a nome tuo.</p><div id="pr"><p class="hint">Carico…</p></div>`;
+  const leggi = (via, fn) => zitta(api(via, { tenant_id: id }, { fn, method: "GET", quiet: true }));
+  const [c, d] = await Promise.all([leggi("elenco", FN_CONT), leggi("disdette", FN_ABB)]);
+  if (tenant?.id !== id || !$("#pr")) return;
+  const tono = (x) => ({ exception: "s", bad: "s", rete: "n", closed: "g" }[x] ?? "");
+  const l = [...(c.enabled ? c.requests ?? [] : []).map((x) => { const [t, k] = STATO_CONT[x.status] ?? [x.status, ""]; return [x.created_at, gRiga("#/contestazioni", "Contestazione, " + x.merchant_name, t, tono(k), eur(x.amount, x.currency), breve(x.charge_date))]; }),
+    ...(d.enabled ? d.requests ?? [] : []).map((x) => { const [t, k] = STATO_DISDETTA[x.status] ?? [x.status, ""]; return [x.created_at, gRiga("#/disdette", "Disdetta, " + x.merchant_name, t, tono(k), x.amount != null ? eur(x.amount, x.currency) : "", breve(x.created_at))]; })].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map((x) => x[1]);
+  const rotto = [c, d].find((x) => x.error), apri = [d.enabled && ["#/abbonamenti", "Disdici un abbonamento"], c.enabled && ["#/contestazioni", "Contesta un addebito"], acceso("navCred") && ["#/crediti", "Recupera una fattura non pagata"]].filter(Boolean);
+  $("#pr").innerHTML = `${rotto ? `<div class="msg err">Una parte non si è caricata: ${esc(rotto.error)}</div>` : ""}${l.length ? `<div class="gl">${l.join("")}</div>` : `<p style="margin:0">Nessuna pratica aperta.</p>`}${apri.length ? `<h2>Aprine una</h2><div class="gl">${apri.map(([h, n]) => `<a href="${h}"><span class="a">${n}</span></a>`).join("")}</div>` : ""}`;
+}
+
+// «Da guardare»: un pulsante in vista, gli altri sotto «Altre possibilità». Da Home si apre la sola spesa toccata.
+function ordinaPulsanti() {
+  if (!location.hash.startsWith("#/eccezioni")) return;
+  const card = main.querySelectorAll(".ex:not([data-fatto])"); if (!card.length) return;
+  const solo = /solo=([0-9a-f-]{36})/.exec(location.hash)?.[1], c1 = solo && main.querySelector(`.ex[data-e="${solo}"]`);
+  card.forEach((c) => {
+    c.dataset.fatto = 1; const r = c.querySelector(".row"); if (!r) return;
+    const b = [...r.children].filter((x) => x.matches("button,a.btn")), primo = b.find((x) => x.matches(".good,.primary")) ?? b.find((x) => x.dataset.a === "foto") ?? b[0]; if (!primo) return;
+    if (!primo.matches(".good")) primo.classList.add("primary"); primo.style.width = "100%";
+    const altri = b.filter((x) => x !== primo), d = document.createElement("details"); d.className = "altre"; d.innerHTML = "<summary>Altre possibilità</summary><div></div>"; d.lastChild.append(...altri); r.append(primo); if (altri.length) r.after(d);
+  });
+  if (c1) { card.forEach((c) => { c.hidden = c !== c1; }); if (card.length > 1 && !$("#altreEx")) { const p = document.createElement("p"); p.id = "altreEx"; p.innerHTML = `<a href="#/eccezioni">Vedi anche le altre (${card.length - 1})</a>`; c1.after(p); } }
+}
+new MutationObserver(ordinaPulsanti).observe(main, { childList: true, subtree: true });
+
+// ------------------------------------------------------------------ giro delle pagine
+/** Le pagine riservate a chi gestisce Gatebill compaiono solo se il server lo riconosce. */
+function gestore() { if (isOps !== null) return; isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; }).catch(() => {}); }
+async function route() {
+  if (foglio.open) foglio.close();
+  const h = location.hash || "#/home";
+  if (session && /^#\/(home|pratiche)/.test(h)) {
+    if (!tenants.length) { try { await loadTenants(); } catch (e) { return viewLogin(e.message); } }
+    if (tenant && role !== "partner") { contFlag(); abbFlag(); credFlag(); fatFlag(); gestore(); disegnaMenu(); scrollTo(0, 0); return h.startsWith("#/pratiche") ? viewPratiche() : viewHome(); }
+  }
+  disegnaMenu(); scrollTo(0, 0);
+  const p = routeDiSempre();
+  try { await p; } finally { disegnaMenu(); if (location.hash.startsWith("#/mese")) { const t = main.querySelector("h1"); if (t) t.textContent = "Spese"; } if (h === "#/qui?online") $("#qTxt")?.focus(); }
+}
+
 window.addEventListener("hashchange", route);
 (window.Lingue?.pronta ?? Promise.resolve()).finally(boot);
 
@@ -3085,7 +3297,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612271144-iscritti";
+const BUILD = "202612282245-nuova-grafica";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
