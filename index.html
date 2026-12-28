@@ -174,6 +174,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
     <a href="#/contestazioni" id="navCont" hidden>Contestazioni</a>
     <a href="#/fatture" id="navFat" hidden>Fatture emesse</a>
     <a href="#/crediti" id="navCred" hidden>Chi ti deve soldi</a>
+    <a href="#/recupero" id="navRid" hidden>Soldi da riavere</a>
     <a href="#/documenti">Documenti</a>
     <a href="#/tocchi" data-it>Tocchi</a>
     <a href="#/importa" data-co>Importa</a>
@@ -186,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612282250-qr" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612282312-scaglioni" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -645,6 +646,11 @@ async function viewIscritti() {
     ${altri.length ? `<details style="margin-top:18px"><summary style="cursor:pointer;padding:8px 0">I tuoi profili, le prove e le dimostrazioni (${altri.length})</summary>${altri.map(iscrittoCard).join("")}</details>` : ""}`;
 }
 
+// ------------------------------------------------------------------ operazioni Gatebill: i recuperi automatici da approvare
+// Chi guarda lo controlla gatebill-recupera. Qui si dà l'occhiata prima che parta il primo messaggio.
+async function viewRecuperi() {
+  main.innerHTML = `<h1>Recupero crediti</h1><p class="lead">I recuperi automatici dei clienti. I messaggi partono solo quando li approvi.</p><div id="ridOps"><div class="empty">Caricamento…</div></div>`; ridGestione();
+}
 // ------------------------------------------------------------------ operazioni Gatebill: esercenti da attivare
 async function viewOps() {
   main.innerHTML = `<h1>Esercenti</h1><div id="opsBox"><div class="empty">Caricamento…</div></div>`;
@@ -1468,6 +1474,7 @@ async function viewSpese() {
       const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).lt("amount", 0).order("booking_date", { ascending: false }).limit(1).maybeSingle();
       if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewSpese(); }
     }
+    if (!$("#sp")) return;   // intanto può aver cambiato pagina
     $("#sp").innerHTML = noBank
       ? `<p class="lead">Collega la tua banca: ogni pagamento con la carta arriva qui da solo, e per ognuno Gatebill chiede al negozio la fattura a tuo nome.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis.</p>`
       : `<p class="hint">Nessuna spesa in questo mese.</p>`;
@@ -2677,6 +2684,8 @@ const crOn = new Map();   // tenant.id → true/false
 const crApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: FN_CRED, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
 const affApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-affida`, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
 async function affContratto(b) { const x = await affApi("contratto", b, true); if (x.error) { toast(x.error); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([x.html], { type: "text/html;charset=utf-8" })); a.download = x.nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+/** Gli scaglioni in parole: [[fino a, percentuale], …], null = oltre. */
+const affFasce = (f) => (f ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi " : ""}fino a ${a.toLocaleString("it-IT", { useGrouping: "always" })} €` : `${p}% oltre`).join(", ");
 async function affScheda(cid, poi, paese = "IT") {
   const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
   if (q.attiva) {
@@ -2688,7 +2697,7 @@ async function affScheda(cid, poi, paese = "IT") {
     return;
   }
   if (!q.possibile) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${(q.fasce ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi" : ""} fino a ${a.toLocaleString("it-IT")} €`.replace("  ", " ") : `${p}% oltre`).join(", ")}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">Se ne occupano i nostri avvocati. Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali senza causa: ${affFasce(q.fasce_senza)}. Con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${affFasce(q.fasce)}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
   try { if (localStorage.getItem("gb.affida")) { localStorage.removeItem("gb.affida"); box.style.scrollMarginTop = "210px"; box.scrollIntoView({ block: "start" }); } } catch { /* niente */ }   // arriva dalla pagina di recupero
   $("#affC").onclick = () => affContratto({ credit_id: cid });
   $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
@@ -2858,7 +2867,7 @@ async function viewCredito(cid) {
     ${c.status === "check" && s.stato !== "pagata" ? `<div class="msg info">Era già scaduta quando l'hai aggiunta. Se l'hai già incassata segnalo qui sotto; se non è stata pagata premi «No, me la devono ancora».</div>` : ""}
     ${c.status === "disputed" ? `<div class="msg info">Il cliente contesta${c.status_note ? ": " + esc(c.status_note) : ""}. I solleciti sono fermi.</div>` : ""}</div>
     ${sc && c.status === "open" ? `<div class="card" id="cdSol"><h2 style="margin-top:0">Sollecita</h2><p class="lead">${c.passo.azione === "aspetta" ? `Ti consigliamo di aspettare fino al ${dmy(c.passo.dal)}. ` : c.passo.azione === "avvocato" ? "Il passo giusto ora è l'avvocato: qui sotto trovi il fascicolo. " : ""}${esc(c.passo.perche)}.</p>${paese === "IT" ? "" : `<p class="hint">${esc(moStrada(paese, s.scaduto))}</p>`}
-      <div class="row">${Object.keys(CR_TONO).map((k) => `<button data-tono="${k}" class="${c.passo.azione === k ? "primary" : ""}">${CR_TONO[k]}</button>`).join("")}</div><div id="cdL"></div></div>` : ""}<div id="cdAff"></div>
+      <div class="row">${Object.keys(CR_TONO).map((k) => `<button data-tono="${k}" class="${c.passo.azione === k ? "primary" : ""}">${CR_TONO[k]}</button>`).join("")}</div><div id="cdL"></div></div>` : ""}<div id="cdRid"></div><div id="cdAff"></div>
     ${c.solleciti.length ? `<div class="card"><h2 style="margin-top:0">Solleciti inviati</h2><ul class="abb">${c.solleciti.map((x) => tr(CR_TONO[x.kind], `${dmy(x.sent_on)}<small>${CR_CANALE[x.channel]}</small>`)).join("")}</ul></div>` : ""}
     <div class="card"><h2 style="margin-top:0">Altro</h2>
       ${apertaOra ? `<form id="cdP" class="row"><span><label for="cdPi">Incassato (€)</label><input type="number" id="cdPi" min="0.01" max="${s.residuo}" step="0.01" value="${s.residuo}" required></span><span><label for="cdPd">Il giorno</label><input type="date" id="cdPd" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)" value="${r.oggi}" max="${r.oggi}" required></span><button>Segna incassato</button></form>
@@ -2866,7 +2875,7 @@ async function viewCredito(cid) {
       <div class="row" style="margin-top:12px">${s.stato !== "pagata" ? `<button id="cdF">Fascicolo per l'avvocato</button>${pz?.source_ref?.startsWith("recupero/") ? `<button id="cdO">Apri la fattura</button>` : ""}${sc && c.status === "open" && MO_UE.has(paese) && !["IT", "DK"].includes(paese) ? `<button id="cdU">Ingiunzione europea</button>` : ""}` : ""}${c.source !== "manuale" ? `<button id="cdX">Scarica l'XML</button>` : ""}
       ${s.stato === "pagata" ? "" : ["open", "check"].includes(c.status) ? `${c.status === "check" ? `<button class="primary" data-st="open">No, me la devono ancora</button>` : ""}<button data-st="disputed">Il cliente contesta</button><button data-st="waived">Chiudi: non la incasso più</button>` : `<button data-st="open">Riapri</button>`}</div></div>`;
   const fatto = (x, t) => { if (x.error) { toast(x.error); return false; } if (t) toast(t); viewCredito(cid); return true; };
-  crDecidi(() => viewCredito(cid)); affScheda(cid, () => viewCredito(cid), paese);
+  crDecidi(() => viewCredito(cid)); affScheda(cid, () => viewCredito(cid), paese); ridFattura(c, s, paese);
   main.querySelectorAll("[data-annulla]").forEach((a) => { a.onclick = async (e) => { e.preventDefault(); fatto(await crApi("abbinamento", { payment_id: a.dataset.annulla, ok: false }), "Incasso tolto"); }; });
   main.querySelectorAll("[data-st]").forEach((b) => { b.onclick = async () => { let note = ""; if (b.dataset.st === "disputed") { note = prompt("Che cosa contesta il cliente? (facoltativo)"); if (note === null) return; } fatto(await crApi("modifica", { credit_id: cid, status: b.dataset.st, note })); }; });
   if ($("#cdP")) $("#cdP").onsubmit = async (e) => { e.preventDefault(); fatto(await crApi("pagato", { credit_id: cid, amount: $("#cdPi").value, date: $("#cdPd").value }), "Incasso segnato"); };
@@ -3050,6 +3059,154 @@ function ftModulo(r, f, indietro) {
     if (location.hash === "#/fattura/" + x.fattura.id) viewFattura(x.fattura.id); else location.hash = "#/fattura/" + x.fattura.id; };
 }
 
+// ------------------------------------------------------------------ recupero automatico: soldi da riavere, senza causa
+// Privati (prestiti, vendite, affitti, lavori) e aziende (fatture). Regole, testi e messaggi stanno in gatebill-recupera:
+// qui si raccolgono i fatti, si firma e si segue la pratica. Spento finché app_assets.recupera non è 'on'.
+const ridOn = new Map();   // tenant.id → risposta di «stato»
+const ridApi = (r, b = {}) => api(r, b, { fn: `${SUPABASE_URL}/functions/v1/gatebill-recupera`, quiet: true }).catch((e) => ({ error: e.message }));
+const recOggi = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+const ridEur = (n) => new Intl.NumberFormat(LOC, { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(n)), RID_DATA = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)"`;
+async function ridStato() {
+  if (!tenant || LANG !== "it" || SE()) return { enabled: false };
+  if (!ridOn.has(tenant.id)) ridOn.set(tenant.id, ridApi("stato"));
+  return ridOn.get(tenant.id);
+}
+async function ridFlag() {
+  const el = $("#navRid"), t = tenant, s = await ridStato(); if (tenant !== t) return;
+  el.hidden = !(s.enabled && t.kind === "person");
+  // Chi arriva dalla pagina pubblica dei privati si è appena registrato: lo portiamo al modulo.
+  if (!el.hidden && store.get("gb.dopo") === "recupero") { try { localStorage.removeItem("gb.dopo"); } catch { /* niente */ } location.hash = "#/recupero/nuovo"; }
+}
+const RID_CHIP = { missing: ["exception", "Mancano prove"], refused: ["bad", "Non accettata"], ready: ["exception", "Da firmare"], review: ["imported", "In controllo"], active: ["rete", "In corso"], plan: ["rete", "A rate"], disputed: ["bad", "Contestata"], paid: ["matched_auto", "Pagata"], unpaid: ["imported", "Non pagata"], blocked: ["exception", "Ferma"], withdrawn: ["imported", "Ritirata"] };
+const ridChip = (s) => `<span class="chip ${RID_CHIP[s][0]}">${RID_CHIP[s][1]}</span>`;
+/** Le pratiche per Home e «Pratiche»: niente chiamata in più se la funzione è spenta. */
+const ridPratiche = async () => (await ridStato()).enabled ? await ridApi("elenco") : {};
+const ridVoce = (x) => gRiga(`#/recupero/${x.id}`, "Soldi da riavere, " + x.debtor_name, RID_CHIP[x.status][1], { exception: "s", bad: "s", rete: "n", matched_auto: "g" }[RID_CHIP[x.status][0]] ?? "", ridEur(x.amount), breve(x.created_at));
+const ridRiga = (a, b) => `<li style="padding:8px 0"><span class="who">${a}</span><span class="cost">${b}</span></li>`;
+/** Quanto va a noi su una somma, con gli scaglioni che arrivano dalla funzione. */
+const ridDividi = (n, t) => { let da = 0, c = 0; for (const [a, p] of t.rates) { const f = a ?? Infinity; if (n > da) c += (Math.min(n, f) - da) * p / 100; da = f; } const l = Math.round(c * (t.vat_included ? 1 : 1.22) * 100) / 100, netto = Math.round(l / 1.22 * 100) / 100; return { lordo: l, compenso: netto, iva: Math.round((l - netto) * 100) / 100, resta: Math.round((n - l) * 100) / 100 }; };
+const ridDivisione = (d, persona) => `<ul class="abb">${ridRiga("<b>A te</b>", `<b>${ridEur(d.resta)}</b>`)}${ridRiga(`A noi, solo se paga <span class="sub">${persona ? "IVA compresa" : `${ridEur(d.compenso)} più ${ridEur(d.iva)} di IVA`}</span>`, ridEur(d.lordo))}</ul>`;
+/** I file scelti, pronti da mandare: foto ridotte, tipi corretti. */
+async function ridFile(input) {
+  const v = []; for (let f of input.files) {
+    f = await fileFattura(f).catch(() => f); let blob = f, type = f.type; if (!["application/pdf", "image/jpeg", "image/png"].includes(type)) throw new Error(`«${f.name}» non è un PDF o una foto`);
+    if (type !== "application/pdf" && f.size > 1500000) { const m = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k); c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88)); type = "image/jpeg"; }
+    v.push({ name: f.name, type, data: await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(blob); }) });
+  } return v;
+}
+async function viewRid() {
+  main.innerHTML = `<h1>Soldi da riavere</h1><div id="rid"><div class="empty">Caricamento…</div></div>`;
+  const box = $("#rid"), s = await ridStato(), r = s.enabled ? await ridApi("elenco") : {}; if (!box.isConnected) return;   // intanto può aver cambiato pagina
+  if (!s.enabled) { location.hash = tenant?.kind === "person" ? "#/spese" : "#/crediti"; return; } if (r.error) { box.innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  const persona = tenant.kind === "person", p = r.pratiche, riga = (x) => `<li><span class="who"><a href="#/recupero/${x.id}"><b>${esc(x.debtor_name)}</b></a><span class="sub">${esc(x.reason)}</span></span>${ridChip(x.status)}<span class="cost">${ridEur(x.amount)}${x.conto.totale && x.status !== "paid" ? `<small>pagati ${ridEur(x.conto.totale)}</small>` : ""}</span></li>`;
+  box.innerHTML = `${persona ? `<p class="lead">Un amico, un inquilino, un cliente che non ti paga: un avvocato scelto da noi gli scrive e segui tutto da qui. Se non paga, non ci devi nulla.</p><p class="hint">Se paga, il nostro compenso è il ${s.tariffa.testo}, IVA compresa.</p><p><a class="btn" style="background:var(--ink);color:var(--on-ink)" href="#/recupero/nuovo">Chiedi i tuoi soldi</a></p>` : `<p class="lead">Le fatture che stiamo recuperando in automatico. Per aggiungerne una aprila da <a href="#/crediti">Chi ti deve soldi</a>.</p>`}
+    ${p.length ? `<div class="card"><ul class="abb">${p.map(riga).join("")}</ul></div>` : persona ? `<div class="card"><h2 style="margin-top:0">Come funziona</h2><ul class="abb">${ridRiga("Ci dici chi ti deve i soldi e carichi le prove", "")}${ridRiga("L'AI le controlla subito e, se va bene, firmi dal telefono", "")}${ridRiga("Un avvocato gli scrive, al massimo tre volte in un mese", "")}${ridRiga("Chi deve pagare fa due bonifici: uno a te, uno a noi", "")}</ul></div>` : `<div class="empty">Nessun recupero automatico.</div>`}`;
+}
+/** Il modulo dei privati. Con una pratica già aperta serve a correggerla. */
+async function viewRidNuovo(id) {
+  main.innerHTML = `<p><a href="#/recupero">Soldi da riavere</a></p><div id="rid"><div class="empty">Caricamento…</div></div>`;
+  const box = $("#rid"), s = await ridStato(); if (!box.isConnected) return; if (!s.enabled) { location.hash = "#/spese"; return; }
+  const v = id ? (await ridApi("elenco")).pratiche?.find((x) => x.id === id) : null; if (!box.isConnected) return; if (id && !v) { box.innerHTML = `<p class="hint">Pratica non trovata.</p>`; return; }
+  const d = v?.assessment?.dichiarazioni ?? {}, campo = (k, et, val, o = "", h = "") => `<label for="ri_${k}">${et}</label><input id="ri_${k}" name="${k}" value="${esc(val ?? "")}" style="width:100%" ${/type=/.test(o) ? "" : `type="text"`} ${o}>${h ? `<p class="hint" style="margin:4px 0 0">${h}</p>` : ""}`, spunta = (k, t) => `<label style="display:flex;gap:10px;color:var(--ink);font-size:15px;margin:10px 0"><input type="checkbox" name="${k}" ${d[k] ? "checked" : ""} style="width:20px;height:20px;flex:none"><span>${t}</span></label>`;
+  box.innerHTML = `<h1>${v ? "Correggi i dati" : "Chiedi i tuoi soldi"}</h1><form id="riF" novalidate>
+    <div class="card"><h2 style="margin-top:0">Che cosa ti devono</h2><label for="ri_tipo">Perché ti deve dei soldi</label><select id="ri_tipo" name="debt_type" style="width:100%">${s.tipi.map((t) => `<option value="${t.id}"${v?.debt_type === t.id ? " selected" : ""}>${esc(t.nome)}</option>`).join("")}</select>
+      ${campo("amount", "Quanto ti deve ancora (€)", v?.amount, `type="number" min="50" step="0.01" inputmode="decimal" required`, "Almeno 50 euro, senza interessi né spese.")}<div id="riQ"></div>
+      ${campo("reason", "Per che cosa, in poche parole", v?.reason, `maxlength="160" required placeholder="Per esempio: prestito per l'auto"`, "Lo leggerà anche chi ti deve i soldi.")}
+      <label for="ri_agreed_on">Quando è successo</label><input type="date" id="ri_agreed_on" name="agreed_on" value="${v?.agreed_on ?? ""}" max="${recOggi()}" required ${RID_DATA}><label for="ri_due_on">Entro quando doveva pagare</label><input type="date" id="ri_due_on" name="due_on" value="${v?.due_on ?? ""}" required ${RID_DATA}><p class="hint" style="margin:4px 0 0">Se non avevate fissato un giorno, scrivi quello che gli hai dato quando hai chiesto indietro i soldi.</p></div>
+    <div class="card"><h2 style="margin-top:0">Chi ti deve i soldi</h2><label for="ri_dk">È</label><select id="ri_dk" name="debtor_kind" style="width:100%"><option value="person">una persona</option><option value="company"${v?.debtor_kind === "company" ? " selected" : ""}>un'azienda</option></select>
+      ${campo("debtor_name", "Nome e cognome, o nome dell'azienda", v?.debtor_name, `maxlength="120" required autocomplete="off"`)}${campo("debtor_email", "La sua email", v?.debtor_email, `type="email" maxlength="120" autocomplete="off"`)}${campo("debtor_phone", "Il suo cellulare", v?.debtor_phone, `inputmode="tel" maxlength="20" autocomplete="off"`)}${campo("debtor_pec", "La sua PEC, se ce l'ha", v?.debtor_pec, `type="email" maxlength="120" autocomplete="off"`)}
+      <p class="hint">${s.sms ? "Basta l'email o il cellulare. Con tutti e due è più facile che risponda." : "Serve l'email."} Usa solo recapiti che ti ha dato la persona stessa.</p></div>
+    <div class="card"><h2 style="margin-top:0">Le prove</h2><p id="riP" style="margin:0 0 10px"></p><input type="file" id="riFi" multiple accept="application/pdf,image/*" ${v?.documenti ? "" : "required"} aria-label="Le prove"><p class="hint">${v?.documenti ? `Hai già caricato ${v.documenti} file: aggiungi solo quello che manca. ` : ""}PDF, foto o schermate dei messaggi, al massimo 4 per volta. Le legge un'intelligenza artificiale.</p></div>
+    <div class="card"><h2 style="margin-top:0">Dove vuoi i soldi</h2>${campo("creditor_name", "Il tuo nome e cognome", v?.creditor_name ?? s.nome, `maxlength="120" required autocomplete="name"`)}${campo("creditor_cf", "Il tuo codice fiscale", v?.creditor_cf ?? s.cf, `maxlength="16" required autocomplete="off"`)}${campo("creditor_iban", "Il tuo IBAN", v?.creditor_iban, `maxlength="42" required autocomplete="off"`)}</div>
+    <div class="card"><h2 style="margin-top:0">Qualcuna di queste è vera?</h2><p class="hint">Spunta solo quelle vere. In questi casi non possiamo aiutarti.</p>${spunta("familiare", "È un mio familiare o vive con me")}<div id="riI">${spunta("interessi", "Gli ho chiesto degli interessi")}</div>${spunta("contestato", "Dice di non dovermi questi soldi")}${spunta("in_causa", "C'è già una causa o un avvocato che se ne occupa")}</div>
+    <div id="riE" role="alert"></div><button class="primary" style="width:100%;padding:12px">Controlla le prove</button><p class="hint">Non è ancora un incarico: prima vedi il risultato, poi decidi se firmare. Nessuno viene contattato adesso.</p></form>`;
+  const f = $("#riF"), agg = () => { const t = s.tipi.find((x) => x.id === $("#ri_tipo").value), a = Number($("#ri_amount").value), n = a >= 50 ? ridDividi(a, s.tariffa).lordo : 0; $("#riP").innerHTML = `Servono due cose:<br>1. ${esc(t.consegna)}<br>2. ${esc(t.accordo)}`; $("#riI").hidden = t.id !== "loan"; $("#riQ").innerHTML = n ? `<p style="margin:8px 0 0">Se paga tutto, a te vanno <b>${ridEur(a - n)}</b> e a noi ${ridEur(n)}.</p>` : ""; };
+  $("#ri_tipo").onchange = agg; $("#ri_amount").oninput = agg; agg();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const no = (m, el) => { $("#riE").innerHTML = `<div class="msg err">${esc(m)}</div>`; (el ?? $("#riE")).scrollIntoView({ block: "center" }); el?.focus(); }, primo = [...f.elements].find((x) => x.willValidate && !x.checkValidity()); if (primo) return no(`Controlla: ${f.querySelector(`label[for="${primo.id}"]`)?.textContent ?? "le prove"}`, primo);
+    const b = f.querySelector("button"), dati = Object.fromEntries([...f.elements].filter((x) => x.name).map((x) => [x.name, x.type === "checkbox" ? x.checked : x.value.trim() || null])); b.disabled = true; b.textContent = "L'AI legge le prove…"; $("#riE").innerHTML = "";
+    if (dati.debt_type !== "loan") dati.interessi = false; let x; try { x = await ridApi("crea", { ...dati, ...(v ? { id: v.id } : {}), files: await ridFile($("#riFi")) }); } catch (er) { x = { error: er.message }; }
+    if (x.error || !x.pratica) { b.disabled = false; b.textContent = "Controlla le prove"; return no(x.error ?? "Riprova"); } location.hash = "#/recupero/" + x.pratica.id;
+  };
+}
+const RID_PASSO = { promemoria: "Promemoria", sollecito: "Sollecito", mora: "Messa in mora" }, RID_CANALE = { email: "email", pec: "PEC", sms: "SMS" };
+async function viewRidPratica(id) {
+  main.innerHTML = `<p><a href="#/recupero">${tenant.kind === "person" ? "Soldi da riavere" : "Recuperi automatici"}</a></p><div id="rid"><div class="empty">Caricamento…</div></div>`;
+  const box = $("#rid"), s = await ridStato(); if (!box.isConnected) return; if (!s.enabled) { location.hash = "#/spese"; return; }
+  const r = await ridApi("elenco"), x = r.pratiche?.find((y) => y.id === id); if (!box.isConnected) return; if (!x) { box.innerHTML = `<div class="msg err">${esc(r.error ?? "Pratica non trovata")}</div>`; return; }
+  const persona = x.creditor_kind === "person", nome = esc(x.debtor_name), aperta = ["active", "plan", "disputed", "blocked"].includes(x.status), motivi = (x.assessment?.motivi ?? []).map((m) => `<li>${esc(m)}</li>`).join(""), k = x.conto;
+  const gruppi = {}; for (const m of x.messaggi) if (["sent", "demo"].includes(m.status)) (gruppi[m.step] ??= []).push(m);
+  const dichiarato = x.pagamenti.filter((p) => p.status === "declared"), prossimo = ["Promemoria", "Sollecito", "Messa in mora"][x.step], fermo = x.dispute?.tipo;
+  const testo = {
+    missing: `<div class="msg err"><b>Per ora non basta</b><ul style="margin:6px 0 0;padding-left:20px">${motivi}</ul></div><a class="btn" href="${persona ? `#/recupero/${id}/correggi` : `#/credito/${x.credit_id}`}">${persona ? "Aggiungi o correggi" : "Torna alla fattura"}</a>`,
+    refused: `<div class="msg err"><b>Non possiamo occuparcene</b><ul style="margin:6px 0 0;padding-left:20px">${motivi}</ul></div><p class="hint">Hanno deciso regole automatiche. Se pensi che sia un errore scrivi a <a href="mailto:info@gatebill.it">info@gatebill.it</a>: la rivede una persona.</p>`,
+    ready: `<div class="msg ok"><b>Le prove ci sono.</b> Manca solo la tua firma.</div>`,
+    review: `<div class="msg info">Hai firmato. Ora scegliamo l'avvocato, che guarda la pratica prima di scrivere a ${nome}. Ti mandiamo il suo nome per email.</div>`,
+    active: x.plan?.stato === "proposta" && x.plan.saldo ? `<div class="msg info"><b>${nome} propone ${ridEur(x.plan.rate[0].amount)} per chiudere</b><br>Deve ancora ${ridEur(k.residuo)}. Se accetti, in tutto a te vanno ${ridEur(x.proposta.resta)} e a noi ${ridEur(x.proposta.lordo)}. Se non paga entro 10 giorni torna a dovere tutto.<br>Senza risposta entro il ${dmy(x.next_at)} riprendiamo con i messaggi.</div><div class="row"><button class="primary" data-rate="1">Accetta ${ridEur(x.plan.rate[0].amount)}</button><button data-rate="0">Rifiuta</button></div><form id="riCo" class="row" style="margin-top:10px"><span><label for="rcC">Oppure chiudi a (€)</label><input type="number" id="rcC" min="${x.plan.rate[0].amount + 0.01}" max="${k.residuo - 0.01}" step="0.01" inputmode="decimal" required></span><button>Proponi questa cifra</button></form>` : x.plan?.stato === "proposta" ? `<div class="msg info"><b>${nome} propone ${x.plan.n} rate</b><ul style="margin:6px 0;padding-left:20px">${x.plan.rate.map((q) => `<li>${ridEur(q.amount)} entro il ${dmy(q.due)}</li>`).join("")}</ul>Senza risposta entro il ${dmy(x.next_at)} riprendiamo con i messaggi.</div><div class="row"><button class="primary" data-rate="1">Accetta le rate</button><button data-rate="0">Rifiuta</button></div>` : `<div class="msg info">${x.plan?.contro && x.plan.stato === "rifiutata" ? `Hai chiesto ${ridEur(x.plan.contro)} per chiudere: ${nome} può accettare dalla sua pagina. ` : ""}${dichiarato.length ? `${nome} dice di aver pagato il ${dmy(dichiarato[0].paid_on)}. Controlla il conto e segna qui sotto se i soldi sono arrivati.` : prossimo ? `Prossimo messaggio: ${prossimo.toLowerCase()}${x.next_at && Date.parse(x.next_at) > Date.now() ? `, dal ${dmy(x.next_at)}` : ", nel prossimo orario utile (giorni lavorativi, dalle 9 alle 19)"}.` : `Abbiamo mandato tutti i messaggi. Aspettiamo una risposta${x.next_at ? ` fino al ${dmy(x.next_at)}` : ""}.`}</div>`,
+    plan: x.plan?.saldo ? `<div class="msg info"><b>Accordo a ${ridEur(x.plan.rate[0].amount)}</b><br>${nome} deve pagare entro il ${dmy(x.plan.rate[0].due)}. Se non paga, torna a dovere tutto.</div>${x.debt_type === "invoice" ? `<p class="hint">Lo sconto va registrato anche in contabilità: chiedi al tuo commercialista.</p>` : ""}` : `<div class="msg info"><b>Paga a rate</b><ul style="margin:6px 0 0;padding-left:20px">${(x.plan?.rate ?? []).map((q) => `<li>${ridEur(q.amount)} entro il ${dmy(q.due)}</li>`).join("")}</ul></div>`,
+    disputed: fermo === "non_sono_io" ? `<div class="msg err">Chi ha ricevuto il messaggio dice di non essere ${nome}. Abbiamo fermato tutto: scrivi i recapiti giusti.</div>` : `<div class="msg err"><b>${nome} contesta il debito</b><br>${esc(x.dispute?.testo ?? "")}</div><p class="hint">I messaggi sono fermi. Se ha ragione, recedi dall'incarico. Se vuoi andare avanti serve un avvocato.</p>`,
+    paid: `<div class="msg ok"><b>${nome} ha pagato ${x.plan?.saldo && x.plan.stato === "accettata" ? "la somma concordata" : "tutto"}.</b></div>${k.compenso_dovuto > 0.01 ? `<div class="msg err">Hai ricevuto anche la nostra parte: ci devi ${ridEur(k.compenso_dovuto)}. Ti abbiamo mandato per email i dati per il bonifico.</div>` : ""}`,
+    unpaid: `<div class="msg info">${nome} non ha ${k.totale ? "finito di pagare" : "pagato"}. I messaggi previsti sono finiti.${k.totale ? "" : " Non ci devi nulla."}</div>`,
+    blocked: fermo === "recapiti" ? `<div class="msg err">I messaggi tornano indietro: i recapiti di ${nome} potrebbero essere sbagliati.</div>` : `<div class="msg err">L'importo della fattura è cambiato, quindi abbiamo fermato i messaggi. Recedi dall'incarico e, se resta qualcosa da recuperare, apri una nuova pratica.</div>`,
+    withdrawn: `<div class="msg info">Hai receduto dall'incarico. Non scriviamo più a ${nome}.</div>`,
+  }[x.status];
+  box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h1 style="margin:0">${nome}</h1>${ridChip(x.status)}</div><p class="hint">${ridEur(x.amount)} per ${esc(x.reason)}, da pagare entro il ${dmy(x.due_on)}${x.lawyer ? `. Scrive l'avv. ${esc(x.lawyer.nome)}, Ordine di ${esc(x.lawyer.foro)}` : ""}</p>${testo}</div>
+    ${["ready", "review", "active", "plan"].includes(x.status) ? `<div class="card"><h2 style="margin-top:0">${x.plan?.saldo && x.plan.stato === "accettata" ? "Con questo accordo" : "Se paga tutto"}</h2>${ridDivisione(x.divisione, persona)}<p class="hint">${nome} non paga nulla in più. Se non paga, non ci devi nulla. Se accetti uno sconto, la percentuale si calcola su quello che paga davvero.</p></div>` : ""}
+    ${x.status === "ready" ? `<div class="card" id="riS">${s.firma ? `<h2 style="margin-top:0">Leggi e firma</h2><div class="empty">Preparo l'incarico…</div>` : `<h2 style="margin-top:0">La firma apre presto</h2><p class="hint">La tua pratica è salva. Ti avvisiamo appena puoi firmare.</p>`}</div>` : ""}
+    ${["blocked", "disputed"].includes(x.status) && ["recapiti", "non_sono_io"].includes(fermo) ? `<div class="card"><h2 style="margin-top:0">Recapiti giusti</h2><form id="riC"><label for="rcE">Email</label><input type="email" id="rcE" style="width:100%"><label for="rcT">Cellulare</label><input type="text" inputmode="tel" id="rcT" style="width:100%"><div class="row" style="margin-top:10px"><button class="primary">Salva e riprendi</button></div></form></div>` : ""}
+    ${Object.keys(gruppi).length || k.totale ? `<div class="card"><h2 style="margin-top:0">Che cosa è successo</h2><ul class="abb">${Object.entries(gruppi).map(([p, m]) => ridRiga(`${RID_PASSO[p] ?? (p.startsWith("risposta") ? "Risposta alla sua proposta" : x.plan?.saldo ? "Promemoria dell'accordo" : `Promemoria della rata ${p.split("-")[1]}`)}<span class="sub">${m.map((y) => RID_CANALE[y.channel]).join(", ")}${m[0].status === "demo" ? ", solo prova: non è partito" : ""}</span>`, dmy(m[0].sent_at))).join("")}${x.pagamenti.filter((p) => p.status === "confirmed").map((p) => ridRiga(`Pagati ${ridEur(p.amount)}<span class="sub">${p.leg === "creditor" ? "a te" : "a noi, parte del compenso"}</span>`, dmy(p.paid_on))).join("")}${k.residuo && x.signed_at ? ridRiga("<b>Mancano</b>", `<b>${ridEur(k.residuo)}</b>`) : ""}</ul></div>` : ""}
+    ${aperta || x.status === "unpaid" ? `<div class="card"><h2 style="margin-top:0">Ti ha pagato?</h2><form id="riPg" class="row"><span><label for="rpI">Ricevuti da te (€)</label><input type="number" id="rpI" min="0.01" max="${k.residuo}" step="0.01" value="${dichiarato.find((p) => p.leg === "creditor")?.amount ?? k.ancora_creditore}" required></span><span><label for="rpD">Il giorno</label><input type="date" id="rpD" value="${recOggi()}" max="${recOggi()}" required ${RID_DATA}></span><button>Segna</button></form><p class="hint">Se il tuo conto è collegato a Gatebill, i bonifici con il codice ${x.code} li riconosciamo da soli.</p></div>` : ""}
+    <div class="row">${x.status === "active" && x.step > 0 && x.debtor_phone ? `<button id="riW">Scrivigli anche tu su WhatsApp</button>` : ""}${["unpaid", "disputed"].includes(x.status) && fermo !== "non_sono_io" ? `<button id="riV" ${x.mandate?.preventivo ? "disabled" : ""}>${x.mandate?.preventivo ? "Preventivo chiesto" : "Chiedi un preventivo per la causa"}</button>` : ""}${x.signed_at ? `<button id="riD">Incarico e messaggi</button>` : ""}${["missing", "ready", "review"].includes(x.status) || aperta ? `<button class="danger" id="riX">${x.signed_at ? "Recedi dall'incarico" : "Elimina la richiesta"}</button>` : ""}</div><div id="riO"></div>`;
+  const dopo = (y, t) => { if (y.error) { toast(y.error); return false; } if (t) toast(t); if (box.isConnected) viewRidPratica(id); return true; };
+  box.querySelectorAll("[data-rate]").forEach((b) => { b.onclick = async () => { b.disabled = true; if (!dopo(await ridApi("rate", { id, ok: b.dataset.rate === "1" }), b.dataset.rate === "1" ? "Proposta accettata" : "Proposta rifiutata")) b.disabled = false; }; });
+  if ($("#riCo")) $("#riCo").onsubmit = async (e) => { e.preventDefault(); dopo(await ridApi("rate", { id, ok: false, contro: $("#rcC").value }), "Cifra mandata"); };
+  if ($("#riPg")) $("#riPg").onsubmit = async (e) => { e.preventDefault(); dopo(await ridApi("incassato", { id, importo: $("#rpI").value, data: $("#rpD").value }), "Segnato"); };
+  if ($("#riC")) $("#riC").onsubmit = async (e) => { e.preventDefault(); dopo(await ridApi("recapiti", { id, debtor_email: $("#rcE").value, debtor_phone: $("#rcT").value }), "Recapiti salvati"); };
+  if ($("#riW")) $("#riW").onclick = async () => { const y = await ridApi("whatsapp", { id }); if (y.error) toast(y.error); else location.href = y.url; };
+  if ($("#riV")) $("#riV").onclick = async () => dopo(await ridApi("preventivo", { id }), "Richiesta mandata: ti rispondono per email");
+  if ($("#riX")) $("#riX").onclick = async () => { if (confirm(x.signed_at ? `Vuoi recedere? È gratis e non scriviamo più a ${x.debtor_name}.` : "Vuoi eliminare la richiesta?")) dopo(await ridApi("ritira", { id }), "Fatto"); };
+  if ($("#riD")) $("#riD").onclick = () => ridFascicolo(id, $("#riO"));
+  if (x.status === "ready" && s.firma) ridFirma(x, persona, dopo);
+}
+/** Incarico, prove e messaggi così come sono partiti. */
+async function ridFascicolo(id, box, gestione) {
+  const y = await ridApi("fascicolo", { id, ...(gestione ? { tenant_id: null } : {}) }); if (y.error) { toast(y.error); return; }
+  box.innerHTML = `<div class="card" style="margin-top:12px">${y.file.length ? `<h2 style="margin-top:0">Prove</h2><p>${y.file.map((f) => f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nome)}</a>` : esc(f.nome)).join("<br>")}</p>` : ""}${y.messaggi.map((m) => `<details><summary>${RID_PASSO[m.step] ?? (m.step.startsWith("risposta") ? "Risposta" : "Promemoria del pagamento")}, ${RID_CANALE[m.channel]}${m.sent_at ? `, ${dmy(m.sent_at)}` : ", non partito"}</summary><p style="white-space:pre-line;overflow-wrap:anywhere">${m.subject ? `<b>${esc(m.subject)}</b>\n\n` : ""}${esc(m.body)}</p></details>`).join("")}${y.incarico ? `<h2>Incarico</h2><iframe sandbox title="Incarico" style="width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>` : ""}</div>`;
+  const i = box.querySelector("iframe"); if (i) i.srcdoc = y.incarico; box.scrollIntoView({ block: "start" });
+}
+async function ridFirma(x, persona, dopo) {
+  const box = $("#riS"), c = await ridApi("contratto", { id: x.id }); if (!box.isConnected) return; if (c.error) { box.innerHTML = `<div class="msg err">${esc(c.error)}</div>`; return; }
+  const sp = (n, t) => `<label style="display:flex;gap:10px;color:var(--ink);font-size:15px;margin:12px 0"><input type="checkbox" name="${n}" required style="width:20px;height:20px;flex:none"><span>${t}</span></label>`;
+  box.innerHTML = `<h2 style="margin-top:0">Leggi e firma</h2><iframe sandbox title="Incarico di recupero" style="width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe><form id="riFm">${sp("accetto", "Ho letto l'incarico e lo accetto. I dati che ho scritto sono veri.")}${sp("clausole", `Approvo in modo specifico le clausole 4 (compenso e indicazione di pagamento), 5 (pagamento diretto), 6 (dichiarazioni), 7 (durata e recesso)${persona ? "" : " e 10 (foro)"}.`)}${persona ? sp("subito", "Chiedo che i messaggi partano subito, senza aspettare i 14 giorni in cui posso comunque ripensarci.") : ""}<button class="primary" style="width:100%;padding:12px">Firma l'incarico</button></form><p class="hint">La copia ti arriva per email.</p>`;
+  box.querySelector("iframe").srcdoc = c.html;
+  $("#riFm").onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector("button"); b.disabled = true; if (!dopo(await ridApi("firma", { id: x.id, impronta: c.impronta, accetto: true, clausole: true, subito: persona }), "Incarico firmato")) b.disabled = false; };
+}
+/** Nella scheda di una fattura scaduta: la strada automatica, prima di quella con l'avvocato e la causa. */
+async function ridFattura(c, s, paese) {
+  const box = $("#cdRid"), st = await ridStato(); if (!box?.isConnected || !st.enabled || paese !== "IT") return;
+  const y = (await ridApi("elenco")).pratiche?.filter((p) => p.credit_id === c.id) ?? [], viva = y.find((p) => !["refused", "withdrawn", "missing"].includes(p.status)), manca = y.find((p) => p.status === "missing"); if (!box.isConnected) return;
+  if (viva) { box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Recupero automatico</h2>${ridChip(viva.status)}</div><p class="lead" style="margin-top:8px">${viva.status === "ready" ? "Manca solo la tua firma." : ["active", "plan"].includes(viva.status) ? "Stiamo scrivendo noi al tuo cliente: non mandargli altri solleciti." : "Trovi tutto nella pratica."}</p><a class="btn" href="#/recupero/${viva.id}">Apri la pratica</a></div>`; if (["review", "active", "plan"].includes(viva.status)) { $("#cdSol")?.remove(); $("#cdAff")?.remove(); } return; }
+  if (s.stato !== "scaduta" || c.status !== "open" || s.residuo < 50) return;
+  const doc = c.source !== "manuale";
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Recupero automatico, senza causa</h2><p class="lead">Un avvocato scelto da noi scrive al tuo cliente, al massimo tre volte in un mese, per email${st.sms ? ", SMS" : ""} e PEC. Paghi solo se paga lui.</p>${ridDivisione(ridDividi(s.residuo, st.tariffa), false)}<p class="hint">Il nostro compenso è il ${st.tariffa.testo}, più IVA.</p>${manca ? `<div class="msg err">${(manca.assessment?.motivi ?? []).map(esc).join("<br>")}</div>` : ""}
+    <form id="crR"><label for="crRi">IBAN della tua azienda</label><input type="text" id="crRi" value="${esc(manca?.creditor_iban ?? "")}" required maxlength="42" style="width:100%"><label for="crRe">Email del cliente</label><input type="email" id="crRe" value="${esc(c.customer_email ?? "")}" style="width:100%"><label for="crRp">PEC del cliente</label><input type="email" id="crRp" value="${esc(c.customer_pec ?? "")}" style="width:100%"><label for="crRt">Cellulare del cliente, se ce l'hai</label><input type="text" inputmode="tel" id="crRt" value="${esc(manca?.debtor_phone ?? "")}" style="width:100%">${doc ? "" : `<label for="crRf">La fattura, in PDF o foto</label><input type="file" id="crRf" accept="application/pdf,image/*" multiple>`}<div id="crRx" role="alert"></div><button class="primary" style="margin-top:12px">Continua</button></form><p class="hint">Nessuno viene contattato adesso: prima leggi l'incarico e lo firmi. La causa non è compresa.</p></div>`;
+  $("#crR").onsubmit = async (e) => { e.preventDefault(); const b = e.target.querySelector("button"); b.disabled = true; let x; try { x = await ridApi("crea", { ...(manca ? { id: manca.id } : {}), credit_id: c.id, creditor_iban: $("#crRi").value, debtor_email: $("#crRe").value || null, debtor_pec: $("#crRp").value || null, debtor_phone: $("#crRt").value || null, files: $("#crRf") ? await ridFile($("#crRf")) : [] }); } catch (er) { x = { error: er.message }; } b.disabled = false; if (x.error || !x.pratica) { $("#crRx").innerHTML = `<div class="msg err">${esc(x.error ?? "Riprova")}</div>`; return; } location.hash = "#/recupero/" + x.pratica.id; };
+}
+/** Per chi gestisce: le pratiche automatiche. Qui si sceglie l'avvocato, che guarda la pratica prima del primo messaggio. */
+async function ridGestione() {
+  const box = $("#ridOps"); if (!box) return; const g = await ridApi("gestione"); if (!box.isConnected) return; if (g.error) { box.innerHTML = `<div class="msg err">${esc(g.error)}</div>`; return; }
+  const vere = g.pratiche.filter((x) => x.signed_at), da = vere.filter((x) => x.status === "review"), corso = vere.filter((x) => ["active", "plan", "disputed", "blocked"].includes(x.status)), fine = vere.filter((x) => ["paid", "unpaid", "withdrawn"].includes(x.status)), tot = (v, k) => v.reduce((a, x) => a + Number(x.conto[k]), 0);
+  const riga = (x) => `<li><span class="who"><b>${esc(x.debtor_name)}</b> <span class="sub">deve ${ridEur(x.amount)} a ${esc(x.creditor_name)} · ${esc(x.tipo)}: ${esc(x.reason)}${x.lawyer ? ` · avv. ${esc(x.lawyer.nome)}` : ""}</span>${x.assessment?.lettura?.riassunto ? `<span class="sub">Prove: ${esc(x.assessment.lettura.riassunto)}</span>` : ""}</span>${ridChip(x.status)}<span class="row"><button data-ridv="${x.id}">Vedi</button>${x.status === "review" ? `<button data-rids="${x.id}">Rifiuta</button><button class="good" data-rida="${x.id}">Approva</button>` : ["active", "plan"].includes(x.status) ? `<button data-ridc="${x.id}">Cambia avvocato</button>` : ""}</span></li>`;
+  box.innerHTML = `${g.manca.length || !g.invio ? `<div class="msg info">${g.manca.length ? `Non si può ancora firmare. Manca: ${g.manca.map(esc).join(", ")}.` : "L'invio dei messaggi è spento."}${g.sms ? "" : " Gli SMS non sono collegati."}</div>` : ""}<div class="tiles"><div class="tile ${da.length ? "warn" : ""}"><b>${da.length}</b><small>da approvare</small></div><div class="tile"><b>${corso.length}</b><small>in corso</small></div><div class="tile good"><b>${ridEur(tot(vere, "totale"))}</b><small>recuperati</small></div><div class="tile"><b>${ridEur(tot(vere, "a_noi"))}</b><small>arrivati a noi</small></div></div>
+    ${da.length || corso.length ? `<div class="card"><b>L'avvocato</b><p class="hint" style="margin:4px 0 0">Vale per le pratiche che approvi adesso. Il cliente riceve il suo nome per email.</p><div class="row"><span><label for="raN">Nome e cognome</label><input type="text" id="raN" list="raL" value="${esc(g.avvocati[0]?.nome ?? "")}" maxlength="80" autocomplete="off"></span><span><label for="raF">Ordine degli Avvocati di</label><input type="text" id="raF" value="${esc(g.avvocati[0]?.foro ?? "")}" maxlength="60" autocomplete="off"></span></div><datalist id="raL">${g.avvocati.map((a) => `<option value="${esc(a.nome)}">${esc(a.foro)}</option>`).join("")}</datalist><label style="display:flex;gap:10px;color:var(--ink);font-size:15px;margin:12px 0 0"><input type="checkbox" id="raV" style="width:20px;height:20px;flex:none"><span>L'avvocato ha visto le pratiche che approvo</span></label></div>` : ""}${da.length ? `<div class="card"><div class="row" style="justify-content:space-between"><b>Da approvare</b>${da.length > 1 ? `<button class="good" data-rida="${da.map((x) => x.id).join(",")}">Approva tutte (${da.length})</button>` : ""}</div><ul class="abb">${da.map(riga).join("")}</ul></div>` : ""}${corso.length ? `<div class="card"><b>In corso</b><ul class="abb">${corso.map(riga).join("")}</ul></div>` : ""}${fine.length ? `<details class="card"><summary>Finite (${fine.length})</summary><ul class="abb">${fine.map(riga).join("")}</ul></details>` : ""}<div id="ridOpsV"></div>`;
+  if ($("#raN")) $("#raN").onchange = () => { const a = g.avvocati.find((x) => x.nome === $("#raN").value); if (a) $("#raF").value = a.foro; };
+  const ridAvv = (ids) => ridApi("approva", { ids, avvocato: { nome: $("#raN").value, foro: $("#raF").value }, visto: $("#raV").checked });
+  box.querySelectorAll("[data-rida]").forEach((b) => { b.onclick = async () => { b.disabled = true; const y = await ridAvv(b.dataset.rida.split(",")); if (y.error) { b.disabled = false; toast(y.error); return; } toast(y.fatte === 1 ? `Approvata${g.invio ? ": parte il primo messaggio" : ""}` : `${y.fatte} approvate`); ridGestione(); }; });
+  box.querySelectorAll("[data-ridc]").forEach((b) => { b.onclick = async () => { const y = await ridAvv([b.dataset.ridc]); toast(y.error ?? (y.fatte ? "Avvocato cambiato: avvisiamo il cliente" : "È già l'avvocato di questa pratica")); if (!y.error) ridGestione(); }; });
+  box.querySelectorAll("[data-rids]").forEach((b) => { b.onclick = async () => { const m = prompt("Perché la rifiuti? Lo leggerà il cliente."); if (!m) return; const y = await ridApi("rifiuta", { id: b.dataset.rids, motivo: m }); if (y.error) toast(y.error); ridGestione(); }; });
+  box.querySelectorAll("[data-ridv]").forEach((b) => { b.onclick = () => ridFascicolo(b.dataset.ridv, $("#ridOpsV"), true); });
+}
+
 // ------------------------------------------------------------------ router
 async function routeDiSempre() {
   const h = location.hash || "#/mese";
@@ -3060,7 +3217,7 @@ async function routeDiSempre() {
   if (IOS_APP && (h.startsWith("#/esercente") || (h.startsWith("#/registrati") && !h.includes("privato")) || h.startsWith("#/nuova-azienda"))) { location.replace("#/mese"); return; }
   if (h.startsWith("#/registrati")) { signupKind = h.includes("privato") ? "person" : h.includes("prova") ? "test" : "company"; return viewSignup(); }
   if (h.startsWith("#/esercente")) return viewMerchantSignup();
-  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode || /^#\/(crediti$|credito\/|fatture$|fattura\/)/.test(h) ? h : undefined); }
+  if (!session) { $("#nav").hidden = true; return viewLogin(claim || tapCode ? "Accedi per intestare la fattura a te o alla tua azienda" : undefined, claim || tapCode || /^#\/(crediti$|credito\/|fatture$|fattura\/|recupero)/.test(h) ? h : undefined); }
   if (!tenants.length) {
     try { await loadTenants(); } catch (e) { return viewLogin(e.message); }
     if (h.startsWith("#/account")) return viewAccount();
@@ -3073,7 +3230,7 @@ async function routeDiSempre() {
   document.querySelectorAll("nav a[data-co]").forEach((a) => { a.hidden = tenant?.kind === "person"; });
   document.querySelectorAll("nav a[data-pe]").forEach((a) => { a.hidden = tenant?.kind !== "person"; });
   document.querySelectorAll("nav a[data-it]").forEach((a) => { a.hidden = LANG !== "it"; });   // il tocco sull'adesivo, per ora, solo in Italia   // un privato non ha mese, eccezioni, import
-  abbFlag(); credFlag(); fatFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
+  abbFlag(); credFlag(); fatFlag(); ridFlag();   // «Abbonamenti» (privati) o «Costi ricorrenti» (aziende Pro), solo con l'interruttore acceso
   contFlag();  // «Contestazioni»: privati e aziende, solo con l'interruttore acceso
   if (tapCode) return viewTap(tapCode[1].toUpperCase());
   $("#navQui").hidden = !quiOk();
@@ -3086,6 +3243,10 @@ async function routeDiSempre() {
   const ftm = /^#\/fattura\/([0-9a-f-]{36}|nuova)$/.exec(h);
   if (tenant?.kind === "company" && ftm) return viewFattura(ftm[1] === "nuova" ? null : ftm[1]);
   if (tenant?.kind === "company" && h.startsWith("#/fatture")) return viewFatture();
+  const rid = /^#\/recupero\/([0-9a-f-]{36})(\/correggi)?$/.exec(h);
+  if (tenant && rid) return rid[2] && tenant.kind === "person" ? viewRidNuovo(rid[1]) : viewRidPratica(rid[1]);
+  if (tenant?.kind === "person" && h.startsWith("#/recupero/nuovo")) return viewRidNuovo();
+  if (tenant && /^#\/recupero(\/|$)/.test(h)) return viewRid();
   if (h.startsWith("#/documenti")) return viewDocs();
   const cst = /^#\/contesta\/([0-9a-f-]{36})$/.exec(h);
   if (cst) return viewContesta(cst[1]);
@@ -3098,6 +3259,7 @@ async function routeDiSempre() {
   if (tenant && h.startsWith("#/disdette")) return viewDisdette();
   if (isOps === null) { isOps = false; api("ops/me", {}, { fn: FN_ACCOUNT, method: "GET", quiet: true }).then((r) => { isOps = !!r.ops; $("#navIscr").hidden = !isOps; $("#navOps").hidden = !isOps; $("#navPosta").hidden = !isOps; }).catch(() => {}); }
   if (h.startsWith("#/iscritti")) return viewIscritti();
+  if (h.startsWith("#/recuperi")) return viewRecuperi();
   if (h.startsWith("#/operazioni")) return viewOps();
   if (h.startsWith("#/posta")) return viewPosta();
   if (tenant?.kind === "person" && h.startsWith("#/spese")) return viewSpese();
@@ -3147,7 +3309,7 @@ const foglio = document.createElement("dialog"); foglio.id = "foglio"; document.
 foglio.addEventListener("click", (e) => { if (e.target === foglio || e.target.closest("[data-chiudi],a[href]")) foglio.close(); });
 function apriFoglio(titolo, html) { foglio.innerHTML = `<div><header><h2>${titolo}</h2><button data-chiudi>Chiudi</button></header><div class="corpo">${html}</div></div>`; if (!foglio.open) foglio.showModal(); }
 
-const GRUPPI = [["home", /^#\/(home|eccezioni)/], ["spese", /^#\/(mese|spese|abbonamenti|disdici|cartell|documenti|doc\/|pag\/|attesa|bozza)/], ["compra", /^#\/(qui|tocchi)/], ["incassi", /^#\/(credit|fattur)/], ["pratiche", /^#\/(pratiche|contest|disdette)/]];
+const GRUPPI = [["home", /^#\/(home|eccezioni)/], ["spese", /^#\/(mese|spese|abbonamenti|disdici|cartell|documenti|doc\/|pag\/|attesa|bozza)/], ["compra", /^#\/(qui|tocchi)/], ["incassi", /^#\/(credit|fattur)/], ["pratiche", /^#\/(pratiche|contest|disdette|recupero)/]];
 function disegnaMenu() {
   const dentro = !!session && !!tenant && role !== "partner", h = location.hash || "#/home", g = GRUPPI.find(([, r]) => r.test(h))?.[0];
   gn.hidden = !dentro; document.body.classList.toggle("dentro", dentro); document.body.dataset.v = /^#\/([a-z-]*)/.exec(h)?.[1] ?? "";
@@ -3159,7 +3321,7 @@ function disegnaMenu() {
   gn.innerHTML = voci.map(([k, n]) => `<button data-g="${k}" class="${k === "compra" ? "co" : ""}"${g === k ? ' aria-current="page"' : ""}><span>${ico(k)}</span>${n}</button>`).join("");
   const seg = g === "spese" ? [[casaSpese(), "Tutte"], acceso("navAbb") && ["#/abbonamenti", azienda() ? "Ricorrenti" : "Abbonamenti"], azienda() && ["#/cartelle", "Trasferte"], ["#/documenti", "Documenti"]]
     : g === "incassi" ? [acceso("navCred") && ["#/crediti", "Da incassare"], acceso("navFat") && ["#/fatture", "Fatture emesse"]]
-    : g === "pratiche" ? [["#/pratiche", "In corso"], acceso("navDis") && ["#/disdette", "Disdette"], acceso("navCont") && ["#/contestazioni", "Contestazioni"]] : [];
+    : g === "pratiche" ? [["#/pratiche", "In corso"], acceso("navDis") && ["#/disdette", "Disdette"], acceso("navCont") && ["#/contestazioni", "Contestazioni"], acceso("navRid") && ["#/recupero", "Soldi da riavere"]] : [];
   const l = seg.filter(Boolean); segw.hidden = l.length < 2 || !l.some(([x]) => h.split("?")[0] === x);
   $("#seg").innerHTML = l.map(([x, n]) => `<a href="${x}"${h.startsWith(x) ? ' class="on" aria-current="page"' : ""}>${n}</a>`).join("");
 }
@@ -3185,7 +3347,7 @@ $("#cerchio").onclick = () => {
   const v = (h, n) => `<a href="${h}"><span class="a">${n}</span></a>`;
   apriFoglio("Impostazioni", `<div class="gl">${!tenant || role === "partner" ? "" : v("#/impostazioni", azienda() ? "Banca, carte e persone" : "Banca e carte")}${azienda() && role !== "partner" ? (LANG === "it" ? v("#/collega-sdi", "Fatture d'acquisto in automatico") : "") + v("#/importa", "Carica un estratto conto") + v("#/metriche", "I numeri mese per mese") : ""}${v("#/account", "Il tuo account")}</div>
     <label id="lT">Azienda o profilo</label><label id="lL">Lingua</label>
-    ${isOps ? `<h3 style="margin:20px 0 0;font-size:15px;font-weight:500;color:var(--muted)">Gestione Gatebill, solo per te</h3><div class="gl">${v("#/iscritti", "Iscritti")}${v("#/operazioni", "Esercenti")}${v("#/posta", "Posta")}</div>` : ""}
+    ${isOps ? `<h3 style="margin:20px 0 0;font-size:15px;font-weight:500;color:var(--muted)">Gestione Gatebill, solo per te</h3><div class="gl">${v("#/iscritti", "Iscritti")}${v("#/recuperi", "Recupero crediti")}${v("#/operazioni", "Esercenti")}${v("#/posta", "Posta")}</div>` : ""}
     <div class="row" style="margin-top:18px"><button id="esciQ">Esci</button></div>`);
   // I due menu a tendina sono quelli dell'app, spostati qui: al cambio fanno quello che facevano in alto.
   $("#lT").append(tenantSel); $("#lL").append(tendinaLingua); $("#lT").hidden = tenantSel.options.length < 2 && !tenants.length;
@@ -3201,9 +3363,9 @@ async function viewHome() {
   main.innerHTML = `<div id="ho"><p class="hint">Carico…</p></div>`;
   const leggi = (ym) => { const { from, to } = monthRange(ym); return sb.from("transactions").select("id, booking_date, amount, currency, raw_description, counterparty_name, status, kind, in_network, merchant:merchants(canonical_name), exc:exceptions(status, requests(status, sent_at)), aut:card_authorizations(req:card_invoice_requests(status, sent_at, recipient)), matches(status, document:documents(id))").eq("tenant_id", id).lt("amount", 0).gte("booking_date", from).lte("booking_date", to).order("booking_date", { ascending: false }).limit(1000); };
   let ym = thisMonth();
-  const [prima, ex, cr, co] = await Promise.all([leggi(ym),
+  const [prima, ex, cr, co, rid] = await Promise.all([leggi(ym),
     azienda() ? sb.from("exceptions").select("id, reason, opened_at, requests(status), transaction:transactions(id, booking_date, amount, currency, raw_description, counterparty_name, merchant:merchants(canonical_name, piva, country, invoice_channel), matches(status))").eq("tenant_id", id).in("status", ["open", "requested"]).order("opened_at", { ascending: false }).limit(5000) : { data: [] },
-    azienda() && LANG === "it" ? crApi("elenco", {}, true) : {}, zitta(api("elenco", { tenant_id: id }, { fn: FN_CONT, method: "GET", quiet: true }))]);
+    azienda() && LANG === "it" ? crApi("elenco", {}, true) : {}, zitta(api("elenco", { tenant_id: id }, { fn: FN_CONT, method: "GET", quiet: true })), ridPratiche()]);
   if (!vivo()) return;
   let { data: rows, error } = prima;
   if (!error && !rows.length) {   // mese ancora vuoto: si mostra l'ultimo con delle spese
@@ -3219,7 +3381,8 @@ async function viewHome() {
   const nome = (t) => t.merchant?.canonical_name ?? t.counterparty_name ?? t.raw_description ?? "";
   const fare = [...guarda.map((e) => { const t = e.transaction; return gRiga(`#/eccezioni?solo=${e.id}`, nome(t), (t.matches ?? []).some((m) => m.status === "proposed") ? "Conferma se è la fattura giusta" : PERCHE[e.reason] ?? "Da guardare", "s", eur(Math.abs(t.amount), t.currency), breve(t.booking_date)); }),
     ...(cr.enabled ? (cr.crediti ?? []).filter((c) => c.status === "open" && c.situazione.stato === "scaduta").map((c) => gRiga(`#/credito/${c.id}`, c.customer_name, c.situazione.giorni === 1 ? "Ti deve soldi da ieri" : `Ti deve soldi da ${c.situazione.giorni} giorni`, "s", eur(c.situazione.scaduto, c.currency), "fattura " + c.number)) : []),
-    ...(co.requests ?? []).filter((d) => ["incomplete", "failed"].includes(d.status)).map((d) => gRiga("#/contestazioni", d.merchant_name, "Contestazione da completare", "s", eur(d.amount, d.currency), breve(d.charge_date)))];
+    ...(co.requests ?? []).filter((d) => ["incomplete", "failed"].includes(d.status)).map((d) => gRiga("#/contestazioni", d.merchant_name, "Contestazione da completare", "s", eur(d.amount, d.currency), breve(d.charge_date))),
+    ...(rid.pratiche ?? []).filter((x) => ["missing", "ready", "disputed"].includes(x.status)).map(ridVoce)];
   const seguiamo = spese.filter((t) => !conDoc(t) && !serveId.has(t.id)).map((t) => gRiga(`#/pag/${t.id}`, nome(t), statoRichiesta(t), "n", eur(Math.abs(t.amount), t.currency), breve(t.booking_date)));
   const lista = (l, n, id) => `<div class="gl" id="${id}">${l.slice(0, n).join("")}${l.length > n ? `<button data-tutte="${id}"><span class="a" style="color:var(--accent)">Vedi tutte (${l.length})</span></button>` : ""}</div>`;
   $("#ho").innerHTML = !rows.length ? `<h1>Colleghiamo la tua banca</h1><p class="lead">Ogni pagamento con la carta arriva qui da solo e per ognuno Gatebill chiede la fattura al negozio.</p><a class="btn" href="#/impostazioni" style="background:var(--ink);color:var(--on-ink)">Collega la banca</a><div style="margin-top:18px">${sdiBanner()}</div>${fare.length ? `<h2>Serve a te</h2>${lista(fare, 5, "lF")}` : ""}`
@@ -3232,16 +3395,17 @@ async function viewHome() {
   $("#ho").onclick = (e) => { const k = e.target.closest("[data-tutte]")?.dataset.tutte; if (k) document.getElementById(k).innerHTML = (k === "lF" ? fare : seguiamo).join(""); };
 }
 
-// ------------------------------------------------------------------ Pratiche: disdette e contestazioni in un elenco solo
+// ------------------------------------------------------------------ Pratiche: disdette, contestazioni e recuperi in un elenco solo
 async function viewPratiche() {
   const id = tenant.id; main.innerHTML = `<h1>Pratiche</h1><p class="lead">Quello che Gatebill porta avanti a nome tuo.</p><div id="pr"><p class="hint">Carico…</p></div>`;
   const leggi = (via, fn) => zitta(api(via, { tenant_id: id }, { fn, method: "GET", quiet: true }));
-  const [c, d] = await Promise.all([leggi("elenco", FN_CONT), leggi("disdette", FN_ABB)]);
+  const [c, d, rid] = await Promise.all([leggi("elenco", FN_CONT), leggi("disdette", FN_ABB), ridPratiche()]);
   if (tenant?.id !== id || !$("#pr")) return;
   const tono = (x) => ({ exception: "s", bad: "s", rete: "n", closed: "g" }[x] ?? "");
   const l = [...(c.enabled ? c.requests ?? [] : []).map((x) => { const [t, k] = STATO_CONT[x.status] ?? [x.status, ""]; return [x.created_at, gRiga("#/contestazioni", "Contestazione, " + x.merchant_name, t, tono(k), eur(x.amount, x.currency), breve(x.charge_date))]; }),
+    ...(rid.pratiche ?? []).map((x) => [x.created_at, ridVoce(x)]),
     ...(d.enabled ? d.requests ?? [] : []).map((x) => { const [t, k] = STATO_DISDETTA[x.status] ?? [x.status, ""]; return [x.created_at, gRiga("#/disdette", "Disdetta, " + x.merchant_name, t, tono(k), x.amount != null ? eur(x.amount, x.currency) : "", breve(x.created_at))]; })].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map((x) => x[1]);
-  const rotto = [c, d].find((x) => x.error), apri = [d.enabled && ["#/abbonamenti", "Disdici un abbonamento"], c.enabled && ["#/contestazioni", "Contesta un addebito"], acceso("navCred") && ["#/crediti", "Recupera una fattura non pagata"]].filter(Boolean);
+  const rotto = [c, d, rid].find((x) => x.error), apri = [acceso("navRid") && ["#/recupero/nuovo", "Fatti ridare dei soldi"], d.enabled && ["#/abbonamenti", "Disdici un abbonamento"], c.enabled && ["#/contestazioni", "Contesta un addebito"], acceso("navCred") && ["#/crediti", "Recupera una fattura non pagata"]].filter(Boolean);
   $("#pr").innerHTML = `${rotto ? `<div class="msg err">Una parte non si è caricata: ${esc(rotto.error)}</div>` : ""}${l.length ? `<div class="gl">${l.join("")}</div>` : `<p style="margin:0">Nessuna pratica aperta.</p>`}${apri.length ? `<h2>Aprine una</h2><div class="gl">${apri.map(([h, n]) => `<a href="${h}"><span class="a">${n}</span></a>`).join("")}</div>` : ""}`;
 }
 
@@ -3268,7 +3432,7 @@ async function route() {
   const h = location.hash || "#/home";
   if (session && /^#\/(home|pratiche)/.test(h)) {
     if (!tenants.length) { try { await loadTenants(); } catch (e) { return viewLogin(e.message); } }
-    if (tenant && role !== "partner") { contFlag(); abbFlag(); credFlag(); fatFlag(); gestore(); disegnaMenu(); scrollTo(0, 0); return h.startsWith("#/pratiche") ? viewPratiche() : viewHome(); }
+    if (tenant && role !== "partner") { contFlag(); abbFlag(); credFlag(); fatFlag(); ridFlag(); gestore(); disegnaMenu(); scrollTo(0, 0); return h.startsWith("#/pratiche") ? viewPratiche() : viewHome(); }
   }
   disegnaMenu(); scrollTo(0, 0);
   const p = routeDiSempre();
@@ -3300,7 +3464,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612282250-qr";
+const BUILD = "202612282312-scaglioni";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
