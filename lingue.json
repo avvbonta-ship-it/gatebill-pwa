@@ -578,7 +578,26 @@
     "Il totale è cambiato: ricontrolla la fattura": "The total has changed: check the invoice again",
     "Per un privato estero i servizi generici hanno di solito l'IVA italiana: l'esclusione vale per le imprese": "Services to a private person abroad normally carry Italian VAT: the exclusion is for businesses",
     "scadute": "overdue",
-    "PEC": "PEC"
+    "PEC": "PEC",
+    "A {0} {1} spese su {2} hanno il documento": "In {0}, {1} of {2} expenses have their document",
+    "A {0} 1 spesa su {1} ha il documento": "In {0}, 1 of {1} expenses has its document",
+    "Incassi": "Money in"
+   },
+   "de": {
+    "A {0} {1} spese su {2} hanno il documento": "Im {0} haben {1} von {2} Ausgaben einen Beleg",
+    "A {0} 1 spesa su {1} ha il documento": "Im {0} hat 1 von {1} Ausgaben einen Beleg"
+   },
+   "fr": {
+    "A {0} {1} spese su {2} hanno il documento": "En {0}, {1} dépenses sur {2} ont leur document",
+    "A {0} 1 spesa su {1} ha il documento": "En {0}, 1 dépense sur {1} a son document"
+   },
+   "es": {
+    "A {0} {1} spese su {2} hanno il documento": "En {0}, {1} de {2} gastos tienen su documento",
+    "A {0} 1 spesa su {1} ha il documento": "En {0}, 1 de {1} gastos tiene su documento"
+   },
+   "pt": {
+    "A {0} {1} spese su {2} hanno il documento": "Em {0}, {1} de {2} despesas têm o documento",
+    "A {0} 1 spesa su {1} ha il documento": "Em {0}, 1 de {1} despesas tem o documento"
    }
   },
   "recover": {}
