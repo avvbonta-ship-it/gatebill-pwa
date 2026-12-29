@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612282312-scaglioni" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612290935-recuperi" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -649,7 +649,7 @@ async function viewIscritti() {
 // ------------------------------------------------------------------ operazioni Gatebill: i recuperi automatici da approvare
 // Chi guarda lo controlla gatebill-recupera. Qui si dà l'occhiata prima che parta il primo messaggio.
 async function viewRecuperi() {
-  main.innerHTML = `<h1>Recupero crediti</h1><p class="lead">I recuperi automatici dei clienti. I messaggi partono solo quando li approvi.</p><div id="ridOps"><div class="empty">Caricamento…</div></div>`; ridGestione();
+  main.innerHTML = `<h1>Recupero crediti</h1><p class="lead">I recuperi automatici dei clienti. I messaggi partono solo quando li approvi.</p><div id="ridOps"><div class="empty">Caricamento…</div></div><div id="crAff"></div>`; ridGestione(); if (tenant) affLista(viewRecuperi);
 }
 // ------------------------------------------------------------------ operazioni Gatebill: esercenti da attivare
 async function viewOps() {
@@ -3194,7 +3194,7 @@ async function ridFattura(c, s, paese) {
 }
 /** Per chi gestisce: le pratiche automatiche. Qui si sceglie l'avvocato, che guarda la pratica prima del primo messaggio. */
 async function ridGestione() {
-  const box = $("#ridOps"); if (!box) return; const g = await ridApi("gestione"); if (!box.isConnected) return; if (g.error) { box.innerHTML = `<div class="msg err">${esc(g.error)}</div>`; return; }
+  const box = $("#ridOps"); if (!box) return; const g = await ridApi("gestione"); if (!box.isConnected) return; if (g.error) { box.innerHTML = `<div class="msg info">I recuperi automatici non sono ancora disponibili. Qui sotto trovi le fatture affidate all'avvocato, se ce ne sono.</div>`; return; }
   const vere = g.pratiche.filter((x) => x.signed_at), da = vere.filter((x) => x.status === "review"), corso = vere.filter((x) => ["active", "plan", "disputed", "blocked"].includes(x.status)), fine = vere.filter((x) => ["paid", "unpaid", "withdrawn"].includes(x.status)), tot = (v, k) => v.reduce((a, x) => a + Number(x.conto[k]), 0);
   const riga = (x) => `<li><span class="who"><b>${esc(x.debtor_name)}</b> <span class="sub">deve ${ridEur(x.amount)} a ${esc(x.creditor_name)} · ${esc(x.tipo)}: ${esc(x.reason)}${x.lawyer ? ` · avv. ${esc(x.lawyer.nome)}` : ""}</span>${x.assessment?.lettura?.riassunto ? `<span class="sub">Prove: ${esc(x.assessment.lettura.riassunto)}</span>` : ""}</span>${ridChip(x.status)}<span class="row"><button data-ridv="${x.id}">Vedi</button>${x.status === "review" ? `<button data-rids="${x.id}">Rifiuta</button><button class="good" data-rida="${x.id}">Approva</button>` : ["active", "plan"].includes(x.status) ? `<button data-ridc="${x.id}">Cambia avvocato</button>` : ""}</span></li>`;
   box.innerHTML = `${g.manca.length || !g.invio ? `<div class="msg info">${g.manca.length ? `Non si può ancora firmare. Manca: ${g.manca.map(esc).join(", ")}.` : "L'invio dei messaggi è spento."}${g.sms ? "" : " Gli SMS non sono collegati."}</div>` : ""}<div class="tiles"><div class="tile ${da.length ? "warn" : ""}"><b>${da.length}</b><small>da approvare</small></div><div class="tile"><b>${corso.length}</b><small>in corso</small></div><div class="tile good"><b>${ridEur(tot(vere, "totale"))}</b><small>recuperati</small></div><div class="tile"><b>${ridEur(tot(vere, "a_noi"))}</b><small>arrivati a noi</small></div></div>
@@ -3464,7 +3464,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612282312-scaglioni";
+const BUILD = "202612290935-recuperi";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
