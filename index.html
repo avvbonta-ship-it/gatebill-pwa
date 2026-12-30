@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612300610-estero" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612301900-iscritti-xml" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -622,7 +622,22 @@ function iscrFattura(f) {
   const st = { requested: "Affidata, manca la firma", signed: "Affidata", refused: "Rifiutata da noi", withdrawn: "Richiesta ritirata", closed: "Recupero chiuso" }[f.affidata] ?? "Non affidata";
   const nota = { disputed: "segnata come contestata", waived: "chiusa dal cliente", check: "da controllare" }[f.stato];
   return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;overflow-wrap:anywhere"><b>${eur(f.importo, f.valuta)}</b> da ${esc(f.debitore)}<span class="sub">Fattura ${esc(f.numero)} del ${dmy(f.data)}${f.scadenza ? ` · scadenza ${dmy(f.scadenza)}` : ""}</span><span class="sub">${st}${nota ? ` · ${nota}` : ""}</span>
-    ${f.documento ? `<div class="row" style="margin-top:8px"><button data-iscr-doc="${f.id}">Apri la fattura</button></div>` : `<span class="sub">Il documento non è stato conservato.</span>`}</div>`;
+    ${f.documento ? `<div class="row" style="margin-top:8px"><button data-iscr-doc="${f.id}">Apri la fattura</button></div>` : f.xml ? `<div class="row" style="margin-top:8px"><button data-iscr-xml="${f.id}">Leggi la fattura</button></div><div hidden></div>` : `<span class="sub">Il documento non è stato conservato.</span>`}</div>`;
+}
+/** La fattura elettronica in forma leggibile: chi la emette, chi deve pagare, righe, totale e pagamento. Il testo dell'XML passa sempre da esc(). */
+function iscrXml(xml) {
+  const doc = new DOMParser().parseFromString(xml, "text/xml"), tutti = (n, t) => n ? [...n.getElementsByTagName(t)] : [], v = (n, t) => tutti(n, t)[0]?.textContent.trim() ?? "";
+  const corpi = tutti(doc, "FatturaElettronicaBody"); if (doc.querySelector("parsererror") || !corpi.length) return `<p class="hint">Il file non si riesce a leggere.</p>`;
+  const soldi = (n, c) => { const x = v(n, c); return x === "" || Number.isNaN(Number(x)) ? "" : eur(x, /^[A-Z]{3}$/.test(v(corpi[0], "Divisa")) ? v(corpi[0], "Divisa") : "EUR"); };
+  const parte = (tag, titolo) => { const n = tutti(doc, tag)[0], iva = tutti(n, "IdFiscaleIVA")[0], nome = v(n, "Denominazione") || `${v(n, "Nome")} ${v(n, "Cognome")}`.trim(), sede = tutti(n, "Sede")[0];
+    return `<p style="margin:8px 0"><span class="sub">${titolo}</span><b>${esc(nome)}</b><span class="sub">${esc([iva && `P.IVA ${v(iva, "IdPaese")}${v(iva, "IdCodice")}`, v(n, "CodiceFiscale") && `C.F. ${v(n, "CodiceFiscale")}`].filter(Boolean).join(" · "))}</span><span class="sub">${esc([`${v(sede, "Indirizzo")} ${v(sede, "NumeroCivico")}`.trim(), `${v(sede, "CAP")} ${v(sede, "Comune")}`.trim()].filter(Boolean).join(", "))}</span></p>`; };
+  return parte("CedentePrestatore", "Emessa da") + parte("CessionarioCommittente", "Deve pagare") + corpi.map((c) => {
+    const g = tutti(c, "DatiGeneraliDocumento")[0], causali = tutti(g, "Causale").map((x) => x.textContent.trim()).join(" ");
+    return `<p style="margin:8px 0"><b>Fattura ${esc(v(g, "Numero"))}</b> del ${esc(dmy(v(g, "Data")))}${causali ? `<span class="sub">${esc(causali)}</span>` : ""}</p>
+      ${tutti(c, "DettaglioLinee").map((l) => `<p style="margin:6px 0">${esc(v(l, "Descrizione"))}<span class="sub">${esc([soldi(l, "PrezzoTotale"), v(l, "AliquotaIVA") && `IVA ${Number(v(l, "AliquotaIVA"))}%`].filter(Boolean).join(" · "))}</span></p>`).join("")}
+      <p style="margin:8px 0">${tutti(c, "DatiRitenuta").map((x) => `<span class="sub">Ritenuta ${esc(soldi(x, "ImportoRitenuta"))}</span>`).join("")}<b>Totale ${esc(soldi(g, "ImportoTotaleDocumento") || "non indicato")}</b></p>
+      ${tutti(c, "DettaglioPagamento").map((x) => `<span class="sub">Da pagare ${esc(soldi(x, "ImportoPagamento"))}${v(x, "DataScadenzaPagamento") ? ` entro il ${esc(dmy(v(x, "DataScadenzaPagamento")))}` : ""}${v(x, "IBAN") ? ` · IBAN ${esc(v(x, "IBAN"))}` : ""}</span>`).join("")}`;
+  }).join("");
 }
 function iscrittoCard(t) {
   const n = (v, uno, tanti) => v ? `${v} ${v === 1 ? uno : tanti}` : "";
@@ -655,6 +670,10 @@ async function viewIscritti() {
     ${altri.length ? `<details style="margin-top:18px"><summary style="cursor:pointer;padding:8px 0">I tuoi profili, le prove e le dimostrazioni (${altri.length})</summary>${altri.map(iscrittoCard).join("")}</details>` : ""}`;
   if (fatture.error) toast("Le fatture degli iscritti non si caricano: riprova");
   box.querySelectorAll("[data-iscr-doc]").forEach((b) => { b.onclick = async () => { b.disabled = true; const x = await api("documento", { credit_id: b.dataset.iscrDoc }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-apri`, method: "GET", quiet: true }).catch((e) => ({ error: e.message })); b.disabled = false; if (x.error) toast(x.error); else location.href = x.url; }; });
+  box.querySelectorAll("[data-iscr-xml]").forEach((b) => { b.onclick = async () => {
+    const q = b.parentElement.nextElementSibling; if (!q.hidden) { q.hidden = true; b.textContent = "Leggi la fattura"; return; }
+    if (!q.innerHTML) { b.disabled = true; const { data, error } = await sb.rpc("ops_fattura_xml", { p_credit: b.dataset.iscrXml }); b.disabled = false; if (error || !data) { toast(error?.message ?? "Fattura non trovata"); return; } q.innerHTML = iscrXml(data); }
+    q.hidden = false; b.textContent = "Chiudi la fattura"; }; });
 }
 
 // ------------------------------------------------------------------ operazioni Gatebill: i recuperi automatici da approvare
@@ -3475,7 +3494,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612300610-estero";
+const BUILD = "202612301900-iscritti-xml";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
