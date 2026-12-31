@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612311200-incassi-documento" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612311500-banca-in-arrivo" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -1153,7 +1153,7 @@ async function viewImport() {
     <div class="card"><h2 style="margin-top:0">Estratto movimenti (CSV o XLSX)</h2>
       <p class="lead">Scaricalo dal portale della banca o della carta e caricalo qui. Lo stesso estratto due volte non crea doppioni.</p>
       <label>Conto o carta</label><select id="acc">${(accounts ?? []).map((a) => `<option value="${a.id}">${esc(a.label)}${a.last_synced_at ? ` · ultimo import ${dmy(a.last_synced_at)}` : ""}</option>`).join("")}</select>
-      ${(accounts ?? []).length ? "" : `<div class="msg info">Nessun conto: aggiungilo in Impostazioni.</div>`}
+      ${(accounts ?? []).length ? "" : `<div class="msg info">Prima <a href="#/impostazioni">aggiungi la carta o il conto in Impostazioni</a>, poi torna qui.</div>`}
       <label>File</label><input type="file" id="stf" accept=".csv,.txt,.xlsx,.xls">
       <label><input type="checkbox" id="pos"> Gli importi nel file sono tutti positivi (estratto carta: sono tutte uscite)</label>
       <div class="row" style="margin-top:10px"><button id="dry">Anteprima</button><button class="primary" id="imp">Importa</button></div>
@@ -1254,6 +1254,11 @@ async function viewSettings() {
 // Il cliente sceglie la banca, approva la sola lettura sulla pagina della banca e torna qui (banca.html → #/banca).
 // Gatebill legge i movimenti qualche volta al giorno e, per i pagamenti con carta fuori rete, chiede subito la fattura.
 const BANK_TRUST = `<div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Cosa vede Gatebill:</b> i movimenti del conto e delle carte collegate (data, importo, descrizione, beneficiario) e il saldo.<br><b>Cosa non può fare:</b> pagare, spostare soldi, vedere le tue credenziali. Il permesso che approvi sulla pagina della tua banca è di sola lettura, tramite un istituto autorizzato PSD2 (Enable Banking o Salt Edge).<br><b>Come si revoca:</b> da qui con «Scollega», oppure dalla tua banca, in qualsiasi momento. Il permesso scade comunque dopo 180 giorni.</div>`;
+// Finché Enable Banking non apre ai clienti, chi non ha già una banca collegata legge quando arriva e che cosa può usare oggi.
+// All'apertura basta BANCA_APERTA = true. Chi gestisce Gatebill e le aziende di prova la vedono già.
+const BANCA_APERTA = false, BANCA_QUANDO = "Il collegamento con la banca è previsto per metà gennaio 2027.";
+const bancaOk = () => BANCA_APERTA || isOps || !!tenant?.settings?.demo || !!tenant?.settings?.test;
+const bancaInArrivo = () => `<p class="lead">Prima di pagare tocca «Sto comprando qui»: Gatebill chiede la fattura al negozio con i tuoi dati.</p>${quiOk() ? `<div class="row" style="margin-bottom:12px"><a href="#/qui"><button class="primary">Sto comprando qui</button></a></div>` : ""}${azienda() && role === "admin" ? `<p style="margin:0 0 12px">Hai già pagato? <a href="#/importa">Carica l'estratto della carta</a> e Gatebill trova le fatture che mancano.</p>` : ""}<p class="hint">${BANCA_QUANDO} Da quel giorno i pagamenti arriveranno qui da soli.</p>`;
 async function bankCard() {
   const box = $("#bkCard"); if (!box) return;
   const head = `<h2 style="margin-top:0">Collega la banca</h2>`;
@@ -1266,6 +1271,7 @@ async function bankCard() {
       ${c.status === "active" ? `<button data-bksync="${c.id}" type="button">Aggiorna ora</button><button data-bkoff="${c.id}" type="button">Scollega</button>` : ""}</div>
       <div class="hint">${(c.accounts ?? []).map((a) => esc((a.iban ? "IBAN …" + a.iban.slice(-4) : a.name ?? "conto") + (a.currency && a.currency !== "EUR" ? " " + a.currency : ""))).join(" · ")}
       ${c.valid_until ? ` · permesso fino al ${day(c.valid_until)}` : ""}${c.last_sync_at ? ` · ultima lettura ${new Date(c.last_sync_at).toLocaleString(LOC)}` : ""}${c.last_error && c.status === "active" ? ` · <span style="color:var(--bad)">${esc(c.last_error)}</span>` : ""}</div></div>`).join("");
+  if (!conns.length && !bancaOk()) { box.innerHTML = `${head}<p class="hint">${BANCA_QUANDO} Fino ad allora puoi usare <a href="#/qui">Sto comprando qui</a>${azienda() ? ` o <a href="#/importa">caricare l'estratto della carta</a>` : ""}.</p>`; return; }
   box.innerHTML = `${head}
     <p class="hint">Scegli la tua banca e approva la sola lettura sulla sua pagina: un minuto, senza codici da copiare. Gatebill legge i movimenti qualche volta al giorno e, per i pagamenti con carta nei negozi fuori rete, chiede subito la fattura.</p>
     ${list}
@@ -1505,7 +1511,7 @@ async function viewSpese() {
       if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewSpese(); }
     }
     if (!$("#sp")) return;   // intanto può aver cambiato pagina
-    $("#sp").innerHTML = noBank
+    $("#sp").innerHTML = noBank && !bancaOk() ? bancaInArrivo() : noBank
       ? `<p class="lead">Collega la tua banca: ogni pagamento con la carta arriva qui da solo, e per ognuno Gatebill chiede al negozio la fattura a tuo nome.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis.</p>`
       : `<p class="hint">Nessuna spesa in questo mese.</p>`;
     return;
@@ -1584,7 +1590,7 @@ async function viewAbbonamenti() {
   const subs = r.subscriptions ?? [], act = subs.filter((s) => s.active), old = subs.filter((s) => !s.active);
   const collega = co ? `<p class="lead">Collega i conti e le carte dell'azienda: Gatebill legge i movimenti e trova da sola i costi che tornano (telefonia, software, noleggi, assicurazioni, energia), con quanto costano all'anno e gli aumenti di prezzo.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div>` : `<p class="lead">Collega la tua banca: Gatebill legge i movimenti e trova da sola gli abbonamenti che paghi, con quanto ti costano all'anno.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis, e la scolleghi quando vuoi.</p>`;
   if (!act.length) {
-    $("#ab").innerHTML = !r.connected ? collega
+    $("#ab").innerHTML = !r.connected ? (bancaOk() ? collega : `<p class="lead">Qui vedrai i costi che tornano ogni mese, trovati da soli nei movimenti della banca.</p><p class="hint">${BANCA_QUANDO}</p>`)
       : `<p class="hint">Nei movimenti degli ultimi 13 mesi non c'è nessun addebito che torna con regolarità. Un abbonamento mensile si vede dal terzo addebito.</p>`;
     return;
   }
@@ -3436,7 +3442,7 @@ async function viewHome() {
     ...(rid.pratiche ?? []).filter((x) => ["missing", "ready", "disputed"].includes(x.status)).map(ridVoce)];
   const seguiamo = spese.filter((t) => !conDoc(t) && !serveId.has(t.id)).map((t) => gRiga(`#/pag/${t.id}`, nome(t), statoRichiesta(t), "n", eur(Math.abs(t.amount), t.currency), breve(t.booking_date)));
   const lista = (l, n, id) => `<div class="gl" id="${id}">${l.slice(0, n).join("")}${l.length > n ? `<button data-tutte="${id}"><span class="a" style="color:var(--accent)">Vedi tutte (${l.length})</span></button>` : ""}</div>`;
-  $("#ho").innerHTML = !rows.length ? `<h1>Colleghiamo la tua banca</h1><p class="lead">Ogni pagamento con la carta arriva qui da solo e per ognuno Gatebill chiede la fattura al negozio.</p><a class="btn" href="#/impostazioni" style="background:var(--ink);color:var(--on-ink)">Collega la banca</a><div style="margin-top:18px">${sdiBanner()}</div>${fare.length ? `<h2>Serve a te</h2>${lista(fare, 5, "lF")}` : ""}`
+  $("#ho").innerHTML = !rows.length ? `${bancaOk() ? `<h1>Colleghiamo la tua banca</h1><p class="lead">Ogni pagamento con la carta arriva qui da solo e per ognuno Gatebill chiede la fattura al negozio.</p><a class="btn" href="#/impostazioni" style="background:var(--ink);color:var(--on-ink)">Collega la banca</a>` : `<h1>La fattura mentre paghi</h1>${bancaInArrivo()}`}<div style="margin-top:18px">${sdiBanner()}</div>${fare.length ? `<h2>Serve a te</h2>${lista(fare, 5, "lF")}` : ""}`
     : `<h1>${ok === 1 ? `A ${esc(mese)} 1 spesa su ${spese.length} ha il documento` : `A ${esc(mese)} ${ok} spese su ${spese.length} hanno il documento`}</h1>
     <div class="barra" aria-hidden="true">${[[ok, "good"], [nostre, "accent"], [tue, "warn"]].filter(([n]) => n).map(([n, c]) => `<i style="flex:${n};background:var(--${c})"></i>`).join("")}</div>
     <div class="leg"><span style="color:var(--good)">${ok} a posto</span>${nostre ? `<span style="color:var(--accent)">${nostre === 1 ? "1 la seguiamo noi" : `${nostre} le seguiamo noi`}</span>` : ""}${tue ? `<span style="color:var(--warn)">${tue === 1 ? "1 serve a te" : `${tue} servono a te`}</span>` : ""}</div>
@@ -3515,7 +3521,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612311200-incassi-documento";
+const BUILD = "202612311500-banca-in-arrivo";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
