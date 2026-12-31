@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612311500-banca-in-arrivo" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202612311520-firma-unica" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -2722,21 +2722,31 @@ const affApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SU
 async function affContratto(b) { const x = await affApi("contratto", b, true); if (x.error) { toast(x.error); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([x.html], { type: "text/html;charset=utf-8" })); a.download = x.nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 /** Gli scaglioni in parole: [[fino a, percentuale], …], null = oltre. */
 const affFasce = (f) => (f ?? []).map(([a, p], i) => a ? `${p}% ${i ? "poi " : ""}fino a ${a.toLocaleString("it-IT", { useGrouping: "always" })} €` : `${p}% oltre`).join(", ");
+/** Chi arriva dalla pagina di recupero, da un avviso o dal modulo della firma trova subito il riquadro. */
+function affVai(box) { try { if (localStorage.getItem("gb.affida")) { localStorage.removeItem("gb.affida"); box.style.scrollMarginTop = "210px"; box.scrollIntoView({ block: "start" }); } } catch { /* niente */ } }
 async function affScheda(cid, poi, paese = "IT", contestata = false) {
   const q = await affApi("quota", { credit_id: cid }, true), box = $("#cdAff"); if (!box || !q.enabled) return;
   if (q.attiva) {
     const f = q.attiva.status === "signed";
-    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Prima che tu firmi il contratto non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto${q.causa ? ` senza causa, ${eur(q.causa.fee)} se serve il giudice` : ""}, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div><div id="affF"></div></div>`; affFirma(cid, q.attiva);
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">${f ? "Affidata ai nostri avvocati" : "Hai chiesto di affidarla"}</h2><p class="lead">${f ? "Ora al tuo cliente scrive l'avvocato: non mandargli altri solleciti. Se paga a te, segnalo qui sotto." : "Prima che tu firmi il contratto non contattiamo il tuo cliente."} Compenso: ${eur(q.attiva.fee)} se si recupera tutto${q.causa ? ` senza causa, ${eur(q.causa.fee)} se serve il giudice` : ""}, più IVA e spese vive.</p><div class="row"><button id="affC">Contratto e mandato</button>${f ? "" : `<button id="affR">Ritira la richiesta</button>`}</div><div id="affF"></div></div>`; affFirma(cid, q.attiva); affVai(box);
     $("#affC").onclick = () => affContratto({ credit_id: cid });
     if (f) $("#cdSol")?.remove();
     if ($("#affR")) $("#affR").onclick = async () => { const x = await affApi("ritira", { credit_id: cid }); toast(x.error ?? "Richiesta ritirata"); poi(); };
     return;
   }
   if (!q.possibile) return;
-  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">${contestata ? "Puoi affidarla anche se il cliente contesta: se ne occupano i nostri avvocati." : "Se ne occupano i nostri avvocati."} Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali senza causa: ${affFasce(q.fasce_senza)}. Con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${affFasce(q.fasce)}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div></div>`;
-  try { if (localStorage.getItem("gb.affida")) { localStorage.removeItem("gb.affida"); box.style.scrollMarginTop = "210px"; box.scrollIntoView({ block: "start" }); } } catch { /* niente */ }   // arriva dalla pagina di recupero
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Falla recuperare a noi</h2><p class="lead">${contestata ? "Puoi affidarla anche se il cliente contesta: se ne occupano i nostri avvocati." : "Se ne occupano i nostri avvocati."} Paghi solo se recuperiamo.${paese === "IT" ? "" : " " + esc(moRete(paese))}</p><ul class="abb"><li><span class="who">Da recuperare</span><span class="cost">${eur(q.importo)}</span></li><li><span class="who">Il nostro compenso${q.causa ? " senza causa" : ""} (${String(q.pct).replace(".", ",")}%)</span><span class="cost">${eur(q.fee)}</span></li><li><span class="who"><b>A te restano</b></span><span class="cost"><b>${eur(q.resta)}</b></span></li></ul><p class="hint">${q.causa ? `Se il cliente non paga e serve il giudice, il compenso su quanto si incassa dopo diventa ${eur(q.causa.fee)} e a te restano ${eur(q.causa.resta)}. La causa parte solo con il tuo sì. Percentuali senza causa: ${affFasce(q.fasce_senza)}. Con la causa: ` : "Più alto è il credito, più bassa è la percentuale: "}${affFasce(q.fasce)}. Calcolato recuperando tutto, prima di IVA e spese vive (contributo unificato, notifiche), che si pagano solo se recuperiamo. L'avvocato è compreso.</p><div class="row"><button class="primary" id="affOk">Affida il recupero</button><button id="affC">Leggi il contratto</button></div><div id="affF"></div></div>`;
+  affVai(box);
   $("#affC").onclick = () => affContratto({ credit_id: cid });
-  $("#affOk").onclick = async (e) => { e.target.disabled = true; const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); toast(x.error ?? "Richiesta inviata"); poi(); };
+  // Un passaggio solo (Alex, 31/12/2026): il modulo della firma si apre qui, e la richiesta nasce insieme al contratto.
+  $("#affOk").onclick = async (e) => {
+    e.target.disabled = true;
+    await affModulo($("#affF"), "Affida e prepara il contratto", async (v) => {
+      const x = await affApi("affida", { credit_id: cid, fee: q.fee, pct: q.pct }); if (x.error) { toast(x.error); return; }
+      const y = await firApi("avvia", { credit_id: cid, ...v }); toast(y.error ?? "Contratto pronto: leggilo e firmalo"); try { localStorage.setItem("gb.affida", "1"); } catch { /* niente */ } poi();
+    });
+    e.target.hidden = true; $("#affF").scrollIntoView({ block: "center" });
+  };
 }
 const firApi = (r, b, get) => api(r, { tenant_id: tenant.id, ...b }, { fn: `${SUPABASE_URL}/functions/v1/gatebill-firma`, quiet: true, ...(get ? { method: "GET" } : {}) }).catch((e) => ({ error: e.message }));
 /** Firma a distanza del contratto: chi firma, poi il collegamento, poi la copia firmata. */
@@ -2746,9 +2756,16 @@ async function affFirma(cid, m) {
   if (m.status !== "requested") return;
   if (s.stato === "waiting") { box.innerHTML = `<p class="hint">Il contratto è pronto da firmare. Il codice arriva per email a chi firma.</p><div class="row">${s.url ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Leggi e firma</a>` : ""}<button id="affV">Ho firmato</button></div>`; $("#affV").onclick = () => affFirma(cid, m); return; }
   if (!s.attiva) return;
-  box.innerHTML = `<h2>Firma online</h2><p class="hint">Contiene il contratto, il mandato all'avvocato e l'informativa sui dati. Leggi tutto prima di firmare.</p><form id="affS"><label>Nome di chi firma<input type="text" name="nome" required maxlength="60"></label><label>Cognome<input type="text" name="cognome" required maxlength="60"></label><label>Codice fiscale<input type="text" name="cf" required minlength="16" maxlength="16"></label><label>Email di chi firma<input type="email" name="email" required maxlength="120"></label><label>Sede legale<input type="text" name="indirizzo" required minlength="6" maxlength="200"></label><label style="display:flex;gap:8px"><input type="checkbox" name="ok" required><span>Chi firma può rappresentare l'azienda</span></label><button class="primary">Prepara il contratto</button></form>`;
-  try { const v = JSON.parse(localStorage.getItem("gb.firma") || "{}"); for (const k of ["nome", "cognome", "email", "indirizzo"]) if (v[k]) $(`#affS [name=${k}]`).value = v[k]; } catch { /* niente */ }
-  $("#affS").onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)), b = e.submitter; b.disabled = true; const x = await firApi("avvia", { credit_id: cid, ...v, poteri: !!v.ok }); b.disabled = false; if (x.error) toast(x.error); else affFirma(cid, m); };
+  affModulo(box, "Prepara il contratto", async (v) => { const x = await firApi("avvia", { credit_id: cid, ...v }); if (x.error) toast(x.error); else affFirma(cid, m); });
+}
+/** Il modulo di chi firma, già compilato con quello che sappiamo; fai() riceve i dati. */
+async function affModulo(box, bottone, fai) {
+  let v = {}; try { v = JSON.parse(localStorage.getItem("gb.firma") || "{}"); } catch { /* niente */ }
+  const [{ data: t }, { data: io }] = await Promise.all([sb.from("tenants").select("address, cap, city").eq("id", tenant.id).maybeSingle(), sb.from("tenant_members").select("display_name").eq("tenant_id", tenant.id).eq("user_id", session.user.id).maybeSingle()]).catch(() => [{}, {}]);
+  const n = String(io?.display_name ?? "").trim().split(/\s+/), noto = { nome: n.length === 2 ? n[0] : "", cognome: n.length === 2 ? n[1] : "", email: session.user.email, indirizzo: t?.address ? [t.address, [t.cap, t.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "" };
+  box.innerHTML = `<h2>Firma online</h2><p class="hint">Bastano questi dati. Il contratto contiene anche il mandato all'avvocato e l'informativa: lo leggi per intero e lo firmi con un codice che arriva per email. Prima della firma non contattiamo il tuo cliente.</p><form id="affS"><label>Nome di chi firma<input type="text" name="nome" required maxlength="60"></label><label>Cognome<input type="text" name="cognome" required maxlength="60"></label><label>Codice fiscale di chi firma<input type="text" name="cf" required minlength="16" maxlength="16" autocapitalize="characters" autocomplete="off"></label><label>Email di chi firma<input type="email" name="email" required maxlength="120"></label><label>Sede legale<input type="text" name="indirizzo" required minlength="6" maxlength="200"></label><label style="display:flex;gap:8px"><input type="checkbox" name="ok" required><span>Chi firma può rappresentare l'azienda</span></label><button class="primary">${bottone}</button></form>`;
+  for (const k in noto) $(`#affS [name=${k}]`).value = (k === "indirizzo" ? noto[k] || v[k] : v[k] || noto[k]) || "";
+  $("#affS").onsubmit = async (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)), b = e.target.querySelector("button"); b.disabled = true; try { localStorage.setItem("gb.firma", JSON.stringify({ nome: d.nome, cognome: d.cognome, email: d.email, indirizzo: d.indirizzo })); } catch { /* niente */ } await fai({ ...d, poteri: !!d.ok }); b.disabled = false; };
 }
 const crAllega = (b) => api("allega", b, { fn: `${SUPABASE_URL}/functions/v1/gatebill-allega`, quiet: true }).catch((e) => ({ error: e.message }));
 /** Aggiunge il documento a una fattura che non ce l'ha. */
@@ -3521,7 +3538,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612311500-banca-in-arrivo";
+const BUILD = "202612311520-firma-unica";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
