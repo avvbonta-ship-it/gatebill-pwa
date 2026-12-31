@@ -1114,6 +1114,9 @@ async function viewSettings() {
 // Il cliente sceglie la banca, approva la sola lettura sulla pagina della banca e torna qui (banca.html → #/banca).
 // Gatebill legge i movimenti qualche volta al giorno e, per i pagamenti con carta fuori rete, chiede subito la fattura.
 const BANK_TRUST = `<div class="msg" style="background:#f4f6f9;border:1px solid #dde2ea;line-height:1.5"><b>Cosa vede Gatebill:</b> i movimenti del conto e delle carte collegate (data, importo, descrizione, beneficiario) e il saldo.<br><b>Cosa non può fare:</b> pagare, spostare soldi, vedere le tue credenziali. Il permesso che approvi sulla pagina della tua banca è di sola lettura, tramite un istituto autorizzato PSD2 (Enable Banking o Salt Edge).<br><b>Come si revoca:</b> da qui con «Scollega», oppure dalla tua banca, in qualsiasi momento. Il permesso scade comunque dopo 180 giorni.</div>`;
+// Come nella pagina italiana: finché Enable Banking non apre ai clienti la banca è «in arrivo». All'apertura: true in tutte e due.
+const BANCA_APERTA = false, BANCA_QUANDO = "Bankkopplingen beräknas öppna i mitten av januari 2027.";
+const bancaOk = () => BANCA_APERTA || !!tenant?.settings?.demo || !!tenant?.settings?.test;
 async function bankCard() {
   const box = $("#bkCard"); if (!box) return;
   const head = `<h2 style="margin-top:0">Collega la banca</h2>`;
@@ -1126,6 +1129,7 @@ async function bankCard() {
       ${c.status === "active" ? `<button data-bksync="${c.id}" type="button">Aggiorna ora</button><button data-bkoff="${c.id}" type="button">Koppla från</button>` : ""}</div>
       <div class="hint">${(c.accounts ?? []).map((a) => esc((a.iban ? "IBAN …" + a.iban.slice(-4) : a.name ?? "conto") + (a.currency && a.currency !== "EUR" ? " " + a.currency : ""))).join(" · ")}
       ${c.valid_until ? ` · permesso fino al ${day(c.valid_until)}` : ""}${c.last_sync_at ? ` · ultima lettura ${new Date(c.last_sync_at).toLocaleString(LOC)}` : ""}${c.last_error && c.status === "active" ? ` · <span style="color:var(--bad)">${esc(c.last_error)}</span>` : ""}</div></div>`).join("");
+  if (!conns.length && !bancaOk()) { box.innerHTML = `${head}<p class="hint">${BANCA_QUANDO}</p>`; return; }
   box.innerHTML = `${head}
     <p class="hint">Scegli la tua banca e approva la sola lettura sulla sua pagina: un minuto, senza codici da copiare. Gatebill legge i movimenti qualche volta al giorno e, per i pagamenti con carta nei negozi fuori rete, chiede subito la fattura.</p>
     ${list}
@@ -1364,7 +1368,7 @@ async function viewSpese() {
       const { data: last } = await sb.from("transactions").select("booking_date").eq("tenant_id", tenant.id).lt("amount", 0).order("booking_date", { ascending: false }).limit(1).maybeSingle();
       if (last && last.booking_date.slice(0, 7) !== ym) { AUTO_YM = last.booking_date.slice(0, 7); return viewSpese(); }
     }
-    $("#sp").innerHTML = noBank
+    $("#sp").innerHTML = noBank && !bancaOk() ? `<p class="hint">${BANCA_QUANDO}</p>` : noBank
       ? `<p class="lead">Collega la tua banca: ogni pagamento con la carta arriva qui da solo, e per ognuno Gatebill chiede al negozio la fattura a tuo nome.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis.</p>`
       : `<p class="hint">Nessuna spesa in questo mese.</p>`;
     return;
@@ -1443,7 +1447,7 @@ async function viewAbbonamenti() {
   const subs = r.subscriptions ?? [], act = subs.filter((s) => s.active), old = subs.filter((s) => !s.active);
   const collega = co ? `<p class="lead">Collega i conti e le carte dell'azienda: Gatebill legge i movimenti e trova da sola i costi che tornano (telefonia, software, noleggi, assicurazioni, energia), con quanto costano all'anno e gli aumenti di prezzo.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div>` : `<p class="lead">Collega la tua banca: Gatebill legge i movimenti e trova da sola gli abbonamenti che paghi, con quanto ti costano all'anno.</p><div class="row"><a href="#/impostazioni"><button class="primary">Collega la banca</button></a></div><p class="hint">Sola lettura, autorizzata da te sulla pagina della tua banca. Gratis, e la scolleghi quando vuoi.</p>`;
   if (!act.length) {
-    $("#ab").innerHTML = !r.connected ? collega
+    $("#ab").innerHTML = !r.connected ? (bancaOk() ? collega : `<p class="hint">${BANCA_QUANDO}</p>`)
       : `<p class="hint">Nei movimenti degli ultimi 13 mesi non c'è nessun addebito che torna con regolarità. Un abbonamento mensile si vede dal terzo addebito.</p>`;
     return;
   }
@@ -2607,7 +2611,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612311200-incassi-documento";
+const BUILD = "202612311500-banca-in-arrivo";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
