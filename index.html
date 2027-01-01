@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 </header>
 <main id="main"><div class="empty">Caricamento…</div></main>
 
-<script src="lingue.js?v=202612311520-firma-unica" data-da="it" data-app="app"></script>
+<script src="lingue.js?v=202701011925-disdetta-en" data-da="it" data-app="app"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1"></script>
 <script>
 const { createClient } = window.supabase;
@@ -1708,32 +1708,37 @@ async function viewDisdici(key) {
         <b>BOZZA: condizioni da approvare.</b> Il servizio è prestato da ${esc(PRESTATORE_DISDETTE)}. Dopo la richiesta ti mandiamo la delega da firmare; ${canale} e ti teniamo aggiornato qui. Si pagano 19 €, IVA inclusa, solo a disdetta riuscita; eventuali costi di disattivazione li chiede l'operatore. La richiesta non ti impegna: il contratto nasce solo con la delega firmata.</div>
       <div class="row" style="margin-top:14px"><button class="primary" id="ddGo">Chiedi la disdetta</button><a href="#/abbonamenti"><button>Annulla</button></a></div>`}`;
     if ($("#ddPer")) $("#ddPer").onchange = draw;
-    const body = () => ({ tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "" });
+    const body = () => ({ tenant_id: tenant.id, sub_key: s.key, service_type: t, lang: dg ? lang : null, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "" });
     const check = (b) => (en && !$("#ddCess")?.checked ? "Spuntate la casella: la disdetta dell'energia chiude la fornitura" : op && !dg && !self && !b.line_or_customer ? (en ? "Scrivi il codice POD o PDR" : "Scrivi il numero di linea o il codice cliente") : (t === "fissa" || en) && !self && !b.activation_address ? (en ? "Scrivi l'indirizzo della fornitura" : "Scrivi l'indirizzo dove è attiva la linea") : null);
     // Aziende: prima la lettera di recesso a nome della società, poi la conferma dell'amministratore.
-    if ($("#ddPrev")) $("#ddPrev").onclick = async () => {
+    const prev = async () => {
       const b = body(), bad = check(b);
       if (bad) return toast(bad);
-      $("#ddPrev").disabled = true;
+      const btn = $("#ddPrev"), label = btn.textContent;
+      btn.disabled = true; if (dg) btn.textContent = "Gatebill cerca il contatto del fornitore…";
       const r = await api("anteprima", b, { fn: FN_ABB, quiet: true });
-      $("#ddPrev").disabled = false;
+      btn.disabled = false; btn.textContent = label;
       if (r.error) return toast(r.error);
+      if (dg) lang = r.lang ?? lang;
       $("#ddLetter").innerHTML = `<label style="margin-top:14px">La lettera che inviamo a nome di ${esc(tenant.name)}</label>
         <textarea readonly rows="16" style="width:100%;font-size:13px">${esc(r.letter)}</textarea>
+        ${dg ? `<p class="hint">${r.lang === "en" ? `In inglese, perché il fornitore${r.supplier ? ` (${esc(r.supplier)})` : ""} è estero.` : "In italiano."} <a href="#" id="ddLang">${r.lang === "en" ? "Scrivila in italiano" : "Scrivila in inglese"}</a></p>` : ""}
         ${r.status === "to_review" ? `<p class="hint">Questo contratto lo leggiamo prima di inviare: preavviso e penali dipendono dal contratto. Vi scriviamo prima di mandare la lettera.</p>` : ""}
         ${r.via_pec ? `<label>${dg ? "PEC o email del fornitore" : "PEC del fornitore"}</label><input type="email" id="ddTo" maxlength="200" style="width:100%" value="${esc(r.recipient ?? (en ? sup?.pec : null) ?? "")}" placeholder="${en ? "è in bolletta, es. nomefornitore@pec.it" : dg ? "es. l'email del supporto o dell'ufficio legale" : "è sul contratto o in fattura"}">
-          <p class="hint">${r.recipient ? ({ anagrafica: "La PEC del fornitore, trovata da Gatebill.", registro: "La PEC del fornitore registrata al Registro delle Imprese, trovata da Gatebill.", bolletta: "La PEC scritta nelle bollette elettroniche del fornitore, trovata da Gatebill." }[r.recipient_source] ?? "L'indirizzo per il recesso indicato dal fornitore.") + " Se sul vostro contratto ce n'è un altro, scrivete quello." : en && sup?.pec ? "La PEC scritta nella bolletta elettronica del fornitore: controllate che sia quella per il recesso." : dg ? "Non abbiamo trovato la PEC di questo fornitore, forse perché è estero: scrivete l'email del supporto o dell'ufficio legale indicata nelle condizioni del servizio." : "Non conosciamo la PEC di questo fornitore: la trovate in bolletta o sul contratto."} La lettera parte dalla casella PEC di Gatebill, con la delega in allegato${dg ? "; verso un'email normale arriva come email, senza ricevuta di consegna con valore legale" : ""}.</p>
+          <p class="hint">${r.recipient ? ({ condizioni: "L'indirizzo a cui le condizioni del servizio chiedono di mandare le comunicazioni, trovato da Gatebill.", ricerca: "L'indirizzo per le comunicazioni scritto nelle condizioni del servizio, trovato da Gatebill.", anagrafica: "La PEC del fornitore, trovata da Gatebill.", registro: "La PEC del fornitore registrata al Registro delle Imprese, trovata da Gatebill.", bolletta: "La PEC scritta nelle bollette elettroniche del fornitore, trovata da Gatebill." }[r.recipient_source] ?? "L'indirizzo per il recesso indicato dal fornitore.") + (r.recipient_url ? ` <a href="${esc(r.recipient_url)}" target="_blank" rel="noopener">Dove l'abbiamo letto</a>.` : "") + " Se sul vostro contratto ce n'è un altro, scrivete quello." : en && sup?.pec ? "La PEC scritta nella bolletta elettronica del fornitore: controllate che sia quella per il recesso." : dg ? "Gatebill non ha trovato né una PEC né un indirizzo verificato nelle condizioni del servizio: scrivete l'email per le comunicazioni indicata nel contratto." : "Non conosciamo la PEC di questo fornitore: la trovate in bolletta o sul contratto."} La lettera parte dalla casella PEC di Gatebill, con la delega in allegato${dg ? "; verso un'email normale arriva come email, senza ricevuta di consegna con valore legale" : ""}.</p>
           <div id="ddDelega"></div>` : ""}
         <div class="row" style="margin-top:10px"><button class="primary" id="ddGo">${r.via_pec ? "Confermo, inviate la disdetta per PEC" : "Confermo, inviate la disdetta"}</button></div>`;
       $("#ddPrev").hidden = true;
+      if ($("#ddLang")) $("#ddLang").onclick = (e) => { e.preventDefault(); lang = r.lang === "en" ? "it" : "en"; prev(); };
       if (r.via_pec && !r.delega) drawDelega();
       bindGo(true);
     };
+    if ($("#ddPrev")) $("#ddPrev").onclick = prev;
     if ($("#ddGo")) bindGo(co);
     if (en) fillSupply();
   };
   // Luce e gas: POD, PDR e indirizzo li leggiamo dalle bollette elettroniche del fornitore arrivate dallo SdI.
-  let sup = null;
+  let sup = null, lang = null;
   const fillSupply = async () => {
     sup ??= await api("fornitura", { tenant_id: tenant.id, sub_key: s.key }, { fn: FN_ABB, method: "GET", quiet: true }).catch(() => ({}));
     const hint = $("#ddFromInv"); if (!hint) return;
@@ -1770,7 +1775,7 @@ async function viewDisdici(key) {
     const per = $("#ddPer")?.value ?? "", self = op && s.operator === "fastweb" && per && per !== "fino";
     $("#ddGo").onclick = async () => {
       const en = co && t === "energia";
-      const b = { tenant_id: tenant.id, sub_key: s.key, service_type: t, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "", ...(confirm ? { confirm: true } : {}), ...($("#ddTo") ? { recipient: $("#ddTo").value.trim() } : {}), ...(en ? { cessazione: !!$("#ddCess")?.checked } : {}) };
+      const b = { tenant_id: tenant.id, sub_key: s.key, service_type: t, lang: dg ? lang : null, contract_period: per || null, line_or_customer: $("#ddLine")?.value.trim() ?? "", activation_address: $("#ddAddr")?.value.trim() ?? "", note: $("#ddNote")?.value.trim() ?? "", ...(confirm ? { confirm: true } : {}), ...($("#ddTo") ? { recipient: $("#ddTo").value.trim() } : {}), ...(en ? { cessazione: !!$("#ddCess")?.checked } : {}) };
       if ((op || en) && !self && !b.line_or_customer) return toast(en ? "Scrivi il codice POD o PDR" : "Scrivi il numero di linea o il codice cliente");
       if ((t === "fissa" || en) && !self && !b.activation_address) return toast(en ? "Scrivi l'indirizzo della fornitura" : "Scrivi l'indirizzo dove è attiva la linea");
       if ($("#ddTo") && !b.recipient) return toast(dg ? "Scrivi la PEC o l'email del fornitore" : "Scrivi la PEC del fornitore");
@@ -3538,7 +3543,7 @@ function installHint() {
 }
 // Aggiornamenti: la app installata sul telefono resta aperta a lungo. Quando torna in primo piano
 // controlla la versione pubblicata e, se ce n'è una nuova, si ricarica da sola.
-const BUILD = "202612311520-firma-unica";
+const BUILD = "202701011925-disdetta-en";
 async function checkUpdate() {
   if (BUILD.startsWith("__")) return;
   try {
